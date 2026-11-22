@@ -7,3 +7,8 @@ node_modules
 # clasp のログイン情報。アカウントの鍵そのものです。絶対にコミットしないこと。
 .clasprc.json
 .clasp.json.local
+
+.env
+.env.*
+!.env.example
+tools/auth-preview/allowed-users.json

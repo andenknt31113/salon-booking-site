@@ -703,7 +703,7 @@ const LEAD_GRACE_MINUTES = 15;
 /* 文字の上限。長すぎる文字は台帳もメールも読めなくします */
 /* note は店が書く施術メモです。お客様の入力ではありませんが、受け口は公開されて
    いるので、合言葉さえ通れば誰でも送れます。長さは同じように見ます。 */
-const LIMITS = { name: 60, kana: 60, tel: 20, email: 120, visit: 20, request: 1000, menu: 300, note: 1000 };
+const LIMITS = { name: 60, kana: 60, tel: 20, email: 120, visit: 20, request: 1000, review: 2000, menu: 300, note: 1000 };
 
 /* シートに文字を書くときは必ずこれを通します。
 
@@ -1565,7 +1565,7 @@ function readReviewSheet_(ss) {
 function doReview_(sheet, d) {
   const body = String(d.body || '').trim();
   if (!body) return { ok: false, error: 'ご感想をご入力ください。' };
-  if (body.length > 2000) return { ok: false, error: 'ご感想が長すぎます（2000文字まで）。' };
+  if (body.length > LIMITS.review) return { ok: false, error: `ご感想が長すぎます（${LIMITS.review}文字まで）。` };
 
   const row = findRowByCode_(sheet, d.code);
   if (row === -1) return { ok: false, error: 'ご予約が確認できませんでした。' };
@@ -1580,9 +1580,9 @@ function doReview_(sheet, d) {
     return { ok: false, error: 'キャンセルされたご予約には投稿いただけません。' };
   }
 
-  // 来店前の予約には書けない
+  // 来店前の予約（または来店日時が読めない予約）には書けない
   const visit = parseDateTime_(normalizeDate_(r[col('来店日')]), normalizeTime_(r[col('開始')]));
-  if (visit && visit.getTime() > Date.now()) {
+  if (!visit || !Number.isFinite(visit.getTime()) || visit.getTime() > Date.now()) {
     return { ok: false, error: 'ご来店後にご投稿いただけます。' };
   }
 
@@ -1604,17 +1604,20 @@ function doReview_(sheet, d) {
   }
 
   const score = Math.min(5, Math.max(1, Number(d.score) || 5));
+  const safeOneLine = (value, limit) => String(value == null ? '' : value).replace(/[\r\n]+/g, ' ').trim().slice(0, limit);
+  const safeNickname = safeOneLine(d.nickname || 'お客様', 30) || 'お客様';
+  const safeTitle = safeOneLine(d.title || '', 60);
   // 口コミもお客様が書く文字なので、台帳と同じく数式として動かないようにします
   const rvHead2 = sheetHeader_(rv, REVIEW_HEADERS);
   const rvValues = {
     '投稿日': Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyy-MM-dd'),
     '予約番号': cell_(d.code, 20),
-    'ニックネーム': cell_(d.nickname || 'お客様', 30),
+    'ニックネーム': cell_(safeNickname, 30),
     '年代': cell_(d.age, 10),
     '性別': cell_(d.gender, 10),
     '評価': score,
-    'タイトル': cell_(d.title, 60),
-    '本文': cell_(body, LIMITS.request),
+    'タイトル': cell_(safeTitle, 60),
+    '本文': cell_(body, LIMITS.review),
     '担当': cell_(r[col('担当')], LIMITS.name),
     'メニュー': cell_(r[col('メニュー')], LIMITS.menu),
     '状態': '未承認'
@@ -1624,10 +1627,10 @@ function doReview_(sheet, d) {
   }));
 
   notify_(
-    '【口コミが届きました】' + String(d.nickname || 'お客様'),
+    '【口コミが届きました】' + safeNickname,
     [
       '評価：' + score,
-      'タイトル：' + String(d.title || ''),
+      'タイトル：' + safeTitle,
       '',
       body,
       '',
@@ -2791,12 +2794,23 @@ function doAdminUpload_(d) {
     return { ok: false, error: '画像が大きすぎます。もう少し小さい写真をお選びください。' };
   }
 
+  let bytes;
+  try {
+    bytes = Utilities.base64Decode(body);
+  } catch (error) {
+    return { ok: false, error: '画像データを読み取れませんでした。別の画像でお試しください。' };
+  }
+  if (!bytes || !bytes.length) return { ok: false, error: '画像が空です。' };
+  if (bytes.length > MAX_IMAGE_BYTES) {
+    return { ok: false, error: '画像が大きすぎます。もう少し小さい写真をお選びください。' };
+  }
+
   // 元のファイル名は日本語や重複でつまずくので、用途＋日時で付け直す
   const slot = String(d.slot || 'image').replace(/[^A-Za-z0-9_-]/g, '') || 'image';
   const stamp = Utilities.formatDate(new Date(), 'Asia/Tokyo', 'yyyyMMdd-HHmmss');
   const name = slot + '-' + stamp + '.' + ext;
 
-  const blob = Utilities.newBlob(Utilities.base64Decode(body), mime, name);
+  const blob = Utilities.newBlob(bytes, mime, name);
   const folder = d.googleAdminContext === GOOGLE_ADMIN_CONTEXT
     ? withLedgerLock_(imageFolder_) : imageFolder_();
   const file = folder.createFile(blob);
@@ -3262,8 +3276,9 @@ const BOOKING_EMAIL_ENABLED = 'BOOKING_EMAIL_QUEUE_ENABLED';
 const BOOKING_EMAIL_HEARTBEAT = 'BOOKING_EMAIL_WORKER_AT';
 const BOOKING_EMAIL_DIRTY = 'BOOKING_EMAIL_WORK_PENDING';
 const BOOKING_EMAIL_AUDIT = 'BOOKING_EMAIL_AUDIT_AT';
+const BOOKING_EMAIL_TRIGGER_MINUTES = 5;
 const BOOKING_EMAIL_AUDIT_MS = 30 * 60 * 1000;
-const BOOKING_EMAIL_LEASE_MS = 10 * 60 * 1000;
+const BOOKING_EMAIL_LEASE_MS = 15 * 60 * 1000;
 const BOOKING_EMAIL_RUN_MS = 4 * 60 * 1000;
 const BOOKING_EMAIL_MAX_CHANNELS = 10;
 const BOOKING_EMAIL_MAX_CELL_LENGTH = 45000;
@@ -3468,14 +3483,24 @@ function finishBookingEmail_(delivery, status) {
   });
 }
 
+function readScriptPropertiesMap_(properties) {
+  return typeof properties.getProperties === 'function' ? properties.getProperties() : null;
+}
+
+function readScriptProperty_(properties, all, key) {
+  if (all) return Object.prototype.hasOwnProperty.call(all, key) ? all[key] : null;
+  return properties.getProperty(key);
+}
+
 function deliverBookingEmails() {
   const properties = PropertiesService.getScriptProperties();
-  if (properties.getProperty(BOOKING_EMAIL_ENABLED) !== 'true') {
+  const all = readScriptPropertiesMap_(properties);
+  if (readScriptProperty_(properties, all, BOOKING_EMAIL_ENABLED) !== 'true') {
     return { processed: 0, disabled: true };
   }
   const started = Date.now();
-  const audited = Number(properties.getProperty(BOOKING_EMAIL_AUDIT));
-  if (properties.getProperty(BOOKING_EMAIL_DIRTY) !== 'true' && audited > 0
+  const audited = Number(readScriptProperty_(properties, all, BOOKING_EMAIL_AUDIT));
+  if (readScriptProperty_(properties, all, BOOKING_EMAIL_DIRTY) !== 'true' && audited > 0
       && audited <= started && started - audited < BOOKING_EMAIL_AUDIT_MS) {
     const heartbeat = String(started);
     properties.setProperty(BOOKING_EMAIL_HEARTBEAT, heartbeat);
@@ -3536,7 +3561,7 @@ function enableBookingEmailQueue() {
     readBookingEmailJobs_(queue);
     const triggers = ScriptApp.getProjectTriggers().filter(function (trigger) { return trigger.getHandlerFunction() === 'deliverBookingEmails'; });
     if (triggers.length > 1) throw userFacingError_('配送トリガーが重複しています。削除せず制作担当者へ確認してください。');
-    if (!triggers.length) ScriptApp.newTrigger('deliverBookingEmails').timeBased().everyMinutes(1).create();
+    if (!triggers.length) ScriptApp.newTrigger('deliverBookingEmails').timeBased().everyMinutes(BOOKING_EMAIL_TRIGGER_MINUTES).create();
     const installed = ScriptApp.getProjectTriggers().filter(function (trigger) { return trigger.getHandlerFunction() === 'deliverBookingEmails'; });
     if (installed.length !== 1) throw userFacingError_('メール配送のトリガーを確認できません。受付設定は切り替えていません。');
     const heartbeat = String(Date.now());
@@ -3548,6 +3573,26 @@ function enableBookingEmailQueue() {
     if (props.getProperty(BOOKING_EMAIL_ENABLED) !== 'true') throw userFacingError_(BOOKING_EMAIL_ERROR);
   });
   return { ok: true };
+}
+
+function updateBookingEmailTrigger() {
+  withLedgerLock_(function () {
+    const props = PropertiesService.getScriptProperties();
+    if (props.getProperty(BOOKING_EMAIL_ENABLED) !== 'true') {
+      throw userFacingError_('メール配送が有効になっていません。先に有効化を確認してください。');
+    }
+    const existing = ScriptApp.getProjectTriggers().filter(function (trigger) { return trigger.getHandlerFunction() === 'deliverBookingEmails'; });
+    if (existing.length > 1) throw userFacingError_('配送トリガーが重複しています。削除せず制作担当者へ確認してください。');
+    const created = ScriptApp.newTrigger('deliverBookingEmails').timeBased().everyMinutes(BOOKING_EMAIL_TRIGGER_MINUTES).create();
+    if (!created) throw userFacingError_('メール配送のトリガーを作成できません。既存のトリガーは残しています。');
+    existing.forEach(function (trigger) { ScriptApp.deleteTrigger(trigger); });
+    const installed = ScriptApp.getProjectTriggers().filter(function (trigger) { return trigger.getHandlerFunction() === 'deliverBookingEmails'; });
+    if (installed.length !== 1) throw userFacingError_('メール配送のトリガーを確認できません。トリガー一覧を確認してください。');
+    const heartbeat = String(Date.now());
+    props.setProperty(BOOKING_EMAIL_HEARTBEAT, heartbeat);
+    if (props.getProperty(BOOKING_EMAIL_HEARTBEAT) !== heartbeat) throw userFacingError_(BOOKING_EMAIL_ERROR);
+  });
+  return { ok: true, everyMinutes: BOOKING_EMAIL_TRIGGER_MINUTES };
 }
 
 function bookingEmailSummary_(sheet, reservationRows, reservationHeaders) {
@@ -3591,7 +3636,7 @@ function notifyLine_(text) {
   if (BOOKING_EMAIL_CAPTURE) return;
   if (!LINE_TOKEN || !LINE_TO) return;
   try {
-    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+    const res = UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
       method: 'post',
       contentType: 'application/json',
       headers: { Authorization: 'Bearer ' + LINE_TOKEN },
@@ -3601,6 +3646,8 @@ function notifyLine_(text) {
       }),
       muteHttpExceptions: true
     });
+    const status = res && typeof res.getResponseCode === 'function' ? res.getResponseCode() : 200;
+    if (status >= 400) console.warn('LINE通知が拒否されました: HTTP ' + status);
   } catch (err) {
     // 通知の失敗で予約の記録まで止めない
     console.warn('LINE通知に失敗しました');
@@ -3673,9 +3720,11 @@ function parseBookableMinutes_(value) {
 }
 
 function parseDateTime_(dateKey, time) {
+  if (!validDateKey_(dateKey)) return null;
+  const startMin = timeToMin_(time);
+  if (startMin === null) return null;
   const [y, m, d] = String(dateKey).split('-').map(Number);
-  const [hh, mm] = String(time).split(':').map(Number);
-  return new Date(y, m - 1, d, hh, mm, 0);
+  return new Date(y, m - 1, d, Math.floor(startMin / 60), startMin % 60, 0);
 }
 
 function formatTime_(iso) {
@@ -4419,17 +4468,20 @@ function sendReminders() {
    動作確認用：サイトを触らずに1件テスト登録する
    ============================================================ */
 function testReserve() {
-  doReserve_(getSheet_(), {
-    code: 'LM-TEST1',
-    createdAt: new Date().toISOString(),
-    date: '2026-09-01', time: '11:00', endTime: '12:10', totalMinutes: 70,
-    menus: [{ name: "【清潔感と品が続く】men's骨格補正カット＋眉カット" }],
-    staffId: 'st01', staffName: 'MATTEO', nominationFee: 0, totalPrice: 6900,
-    customer: {
-      name: 'テスト 太郎', kana: 'テスト タロウ',
-      tel: '09000000000', email: 'test@example.com',
-      visit: '初めて', request: 'これはテストです'
-    }
+  const sampleDate = Utilities.formatDate(new Date(Date.now() + 7 * 86400 * 1000), 'Asia/Tokyo', 'yyyy-MM-dd');
+  return withLedgerLock_(function () {
+    return doReserve_(getSheet_(), {
+      code: 'LM-TEST1',
+      createdAt: new Date().toISOString(),
+      date: sampleDate, time: '11:00', endTime: '12:10', totalMinutes: 70,
+      menus: [{ name: "【清潔感と品が続く】men's骨格補正カット＋眉カット" }],
+      staffId: 'st01', staffName: 'MATTEO', nominationFee: 0, totalPrice: 6900,
+      customer: {
+        name: 'テスト 太郎', kana: 'テスト タロウ',
+        tel: '09000000000', email: 'test@example.com',
+        visit: '初めて', request: 'これはテストです'
+      }
+    });
   });
 }
 

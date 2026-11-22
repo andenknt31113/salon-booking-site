@@ -6,6 +6,8 @@ on:
     paths:
       - 'gas/**'
       - 'tools/verify-booking.mjs'
+      - 'tools/sync-site-url.mjs'
+      - 'tools/audit-store-config.mjs'
       - 'tools/publication-site.mjs'
       - 'tools/publish-menus.mjs'
       - 'tools/public-content.mjs'
@@ -19,6 +21,12 @@ on:
       - 'test/verify-booking.mjs'
       - 'test/verify-ui.mjs'
       - 'test/verify-timezone.mjs'
+      - 'test/verify-backend-workflow.mjs'
+      - 'test/backend-hardening.mjs'
+      - 'test/sync-site-url.mjs'
+      - 'test/audit-store-config.mjs'
+      - 'test/admin-google-auth.mjs'
+      - 'test/mail.mjs'
       - 'test/reservation-link.mjs'
       - 'test/google-admin-fixture.mjs'
       - 'test/google-admin-fixture-contract.mjs'
@@ -104,6 +112,8 @@ on:
     paths:
       - 'gas/**'
       - 'tools/verify-booking.mjs'
+      - 'tools/sync-site-url.mjs'
+      - 'tools/audit-store-config.mjs'
       - 'tools/publication-site.mjs'
       - 'tools/publish-menus.mjs'
       - 'tools/public-content.mjs'
@@ -117,6 +127,12 @@ on:
       - 'test/verify-booking.mjs'
       - 'test/verify-ui.mjs'
       - 'test/verify-timezone.mjs'
+      - 'test/verify-backend-workflow.mjs'
+      - 'test/backend-hardening.mjs'
+      - 'test/sync-site-url.mjs'
+      - 'test/audit-store-config.mjs'
+      - 'test/admin-google-auth.mjs'
+      - 'test/mail.mjs'
       - 'test/reservation-link.mjs'
       - 'test/google-admin-fixture.mjs'
       - 'test/google-admin-fixture-contract.mjs'
@@ -214,7 +230,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - run: node --test test/verify-booking.mjs test/verify-ui.mjs test/verify-timezone.mjs test/reservation-link.mjs test/hermetic-admin-contracts.mjs test/google-admin-fixture-contract.mjs test/admin-initial-date.mjs
+      - run: node --test test/verify-booking.mjs test/verify-ui.mjs test/verify-timezone.mjs test/verify-backend-workflow.mjs test/backend-hardening.mjs test/sync-site-url.mjs test/audit-store-config.mjs test/admin-google-auth.mjs test/reservation-link.mjs test/hermetic-admin-contracts.mjs test/google-admin-fixture-contract.mjs test/admin-initial-date.mjs
       - run: node tools/verify-booking.mjs
       - run: node --test test/admin-brief-history.mjs test/admin-selected-history.mjs test/admin-read-snapshot.mjs test/booking-email-queue.mjs test/booking-email-snapshot.mjs test/gas-native-snapshot.mjs test/sheet-read-snapshot.mjs
       - run: node --test test/admin-startup-data.mjs test/admin-startup-portal.mjs test/admin-menu-deferred.mjs test/admin-editor-loading.mjs
@@ -224,3 +240,6 @@ jobs:
       - run: node --test test/admin-occupancy-intervals.mjs test/admin-closed-calendar-loading.mjs test/admin-calendar-loading.mjs
       - run: node --test test/measure-booking-backend.mjs test/read-probe-cli.mjs
       - run: node test/settings.mjs
+      - run: node test/mail.mjs
+      - run: node tools/sync-site-url.mjs --check
+      - run: node tools/audit-store-config.mjs

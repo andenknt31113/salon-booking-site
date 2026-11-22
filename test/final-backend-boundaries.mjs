@@ -9,7 +9,7 @@ const ADMIN_PASSWORD = process.env.MOCK_ADMIN_PASSWORD;
 if (!ADMIN_PASSWORD) throw new Error('MOCK_ADMIN_PASSWORD を設定してください。');
 const VISIT_DATE = '2030-01-05';
 const CLOCK_START = Date.parse('2030-01-01T09:00:00+09:00');
-const LEASE_EXPIRY_MS = 11 * 60 * 1000;
+const LEASE_EXPIRY_MS = 16 * 60 * 1000;
 const CHANGE_HISTORY_SIZE = 2000;
 const BOOKING_REQUEST = { type: 'reserve', code: 'LM-FINAL', date: VISIT_DATE, time: '10:00',
   totalMinutes: 60, totalPrice: 4000,

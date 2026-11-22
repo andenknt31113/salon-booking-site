@@ -6,6 +6,7 @@ import { test } from 'node:test';
 
 const SOURCE = readFileSync(process.env.GAS_SOURCE || new URL('../gas/Code.gs', import.meta.url), 'utf8');
 const QUEUE_NAME = '予約メール配送';
+const LEASE_EXPIRY_MS = 16 * 60 * 1000;
 const REQUEST = { type: 'reserve', code: 'LM-QUEUE1', date: '2030-01-05', time: '10:00',
   totalMinutes: 60, totalPrice: 4000, menus: [{ id: 'm01', name: '配送試験カット', price: 4000, minutes: 60 }],
   staffId: 'st01', staffName: 'MATTEO', customer: { name: '架空 配送試験', kana: 'カクウハイソウシケン',
@@ -110,8 +111,15 @@ function fixture({ enabled = true, queueFault = '', bookingFault = '', missingQu
       if (queueFault === 'flush-failure' && flushes === 1) throw new Error('架空の反映障害');
     } },
     ScriptApp: { getProjectTriggers: () => triggers,
-      newTrigger: handler => ({ timeBased() { return this; }, everyMinutes(value) { assert.equal(value, 1); return this; },
-        create() { const trigger = { getHandlerFunction: () => handler }; triggers.push(trigger); return trigger; } }) },
+      deleteTrigger: target => {
+        const index = triggers.indexOf(target);
+        if (index >= 0) triggers.splice(index, 1);
+      },
+      newTrigger: handler => {
+        let interval = null;
+        return { timeBased() { return this; }, everyMinutes(value) { assert.equal(value, 5); interval = value; return this; },
+          create() { const trigger = { getHandlerFunction: () => handler, everyMinutes: interval }; triggers.push(trigger); return trigger; } };
+      } },
     Utilities: { getUuid: () => randomUUID(), formatDate(value, _zone, format) {
       const date = new Date(new Date(value).getTime() + 9 * 60 * 60 * 1000);
       return format === 'HH:mm' ? date.toISOString().slice(11, 16) : date.toISOString().slice(0, 10);
@@ -190,7 +198,7 @@ test('外部送信後の状態保存が途切れて再起動しても、同じ�
   assert.throws(() => source.context.deliverBookingEmails(), /配送の記録/);
   assert.equal(source.sent.length, 1);
   const restored = fixture({ snapshot: source.snapshot(), nativeLedger: true });
-  restored.advance(11 * 60 * 1000);
+  restored.advance(LEASE_EXPIRY_MS);
   assert.equal(restored.context.deliverBookingEmails().processed, 1);
   assert.equal(restored.sent[0].to, REQUEST.customer.email);
   assert.equal(restored.jobs()[0].messages.shop.status, '送信結果不明');
@@ -205,7 +213,7 @@ test('結果不明を記録した台帳へ復旧しても、通知成功へ変�
   source.context.deliverBookingEmails();
   const restored = fixture({ snapshot: source.snapshot(), nativeLedger: true });
   restored.properties.set('BOOKING_EMAIL_WORK_PENDING', 'true');
-  restored.advance(11 * 60 * 1000);
+  restored.advance(LEASE_EXPIRY_MS);
   assert.equal(restored.context.deliverBookingEmails().processed, 0);
   assert.equal(restored.sent.length, 0);
   assert.match(restored.summary()[0].customerMailStatus, /結果不明/);
@@ -449,7 +457,7 @@ test('配送結果の保存前に停止したメールを、時間切れ後も�
   app.failStatus();
   assert.throws(() => app.context.deliverBookingEmails(), /配送の記録/);
   assert.equal(app.sent.length, 1);
-  app.advance(11 * 60 * 1000);
+  app.advance(LEASE_EXPIRY_MS);
   assert.match(app.summary()[0].shopMailStatus, /要確認/);
   app.recoverStatus();
   app.context.deliverBookingEmails();
@@ -461,7 +469,7 @@ test('配送結果の保存前に停止したメールを、時間切れ後も�
 test('配送が止まっている・保存先が無いときは、通知できない予約を追加しない', () => {
   for (const missingQueue of [false, true]) {
     const app = fixture({ missingQueue });
-    if (!missingQueue) app.advance(11 * 60 * 1000);
+    if (!missingQueue) app.advance(LEASE_EXPIRY_MS);
     assert.equal(app.send().ok, false);
     assert.equal(app.booking.cells.length, 1);
     assert.equal(app.sent.length, 0);
@@ -511,7 +519,7 @@ test('一回の配送件数と実行時間を区切り、次回に残りを処�
 
 test('配送処理や導入処理は、公開の予約受け口から起動できない', () => {
   const app = fixture({ enabled: false });
-  for (const type of ['enableBookingEmailQueue', 'deliverBookingEmails']) {
+  for (const type of ['enableBookingEmailQueue', 'updateBookingEmailTrigger', 'deliverBookingEmails']) {
     const response = app.send({ type });
     assert.equal(response.ok, false);
     assert.equal(response.invalid, true);
@@ -921,4 +929,64 @@ test('配送が無効な設置先では、配送照合の列確認やJSONを増�
   assert.equal(app.signatureSerializations(), 0);
   assert.deepEqual(app.effects, []);
   assert.deepEqual(app.sent, []);
+});
+
+test('既存の毎分トリガーを5分間隔へ安全に張り替え、失敗時は旧トリガーを残す', () => {
+  const app = fixture();
+  const legacy = { getHandlerFunction: () => 'deliverBookingEmails', everyMinutes: 1 };
+  app.triggers.push(legacy);
+  const updated = app.context.updateBookingEmailTrigger();
+  assert.equal(updated.ok, true);
+  assert.equal(updated.everyMinutes, 5);
+  assert.equal(app.triggers.length, 1);
+  assert.equal(app.triggers[0].everyMinutes, 5);
+  assert.notEqual(app.triggers[0], legacy);
+
+  const failed = fixture();
+  const existing = { getHandlerFunction: () => 'deliverBookingEmails', everyMinutes: 1 };
+  failed.triggers.push(existing);
+  failed.context.ScriptApp.newTrigger = () => ({ timeBased() { return this; }, everyMinutes() { return this; },
+    create() { throw new Error('架空の作成障害'); } });
+  assert.throws(() => failed.context.updateBookingEmailTrigger(), /作成障害/);
+  assert.deepEqual(failed.triggers, [existing], '新規作成に失敗したら旧トリガーを消さない');
+
+  const disabled = fixture({ enabled: false });
+  assert.throws(() => disabled.context.updateBookingEmailTrigger(), /有効になっていません/);
+  assert.equal(disabled.triggers.length, 0);
+
+  const duplicate = fixture();
+  duplicate.triggers.push(
+    { getHandlerFunction: () => 'deliverBookingEmails', everyMinutes: 1 },
+    { getHandlerFunction: () => 'deliverBookingEmails', everyMinutes: 5 }
+  );
+  assert.throws(() => duplicate.context.updateBookingEmailTrigger(), /重複/);
+  assert.equal(duplicate.triggers.length, 2, '重複時は勝手に削除しない');
+});
+
+test('待機時の定期実行ではgetPropertiesで一括読込し、個別のgetProperty回数を抑える', () => {
+  const app = fixture();
+  let batchReads = 0;
+  let singleReads = 0;
+  const original = app.context.PropertiesService.getScriptProperties;
+  app.context.PropertiesService.getScriptProperties = () => {
+    const props = original();
+    return {
+      ...props,
+      getProperties() {
+        batchReads++;
+        return Object.fromEntries(app.properties);
+      },
+      getProperty(key) {
+        singleReads++;
+        return props.getProperty(key);
+      }
+    };
+  };
+  app.context.deliverBookingEmails();
+  batchReads = 0;
+  singleReads = 0;
+  app.context.getSheet_ = () => { throw new Error('不要な台帳アクセス'); };
+  assert.equal(app.context.deliverBookingEmails().idle, true);
+  assert.equal(batchReads, 1, '待機確認の3キーを一括取得1回で読む');
+  assert.equal(singleReads, 1, '個別読取はheartbeat保存後の読み戻し1回だけ');
 });

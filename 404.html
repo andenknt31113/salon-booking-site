@@ -6,6 +6,13 @@
   <meta name="theme-color" content="#f5f2eb" />
   <meta name="robots" content="noindex" />
   <title>ページが見つかりません</title>
+  <script>
+    (function () {
+      var base = document.createElement('base');
+      base.href = /^\/salon-booking-site(?:\/|$)/.test(location.pathname) ? '/salon-booking-site/' : '/';
+      document.head.appendChild(base);
+    })();
+  </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="assets/css/style.css?v=77fa50d5dcded0b0165c2e196daf14f445f2518713d3171c6379af7853cad19f" />
   <link rel="stylesheet" href="assets/css/public.css?v=2e29be03828812cf5ece1c46c4c5d86f07738fefa0874b6fae974d5bfe7df244" />

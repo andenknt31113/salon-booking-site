@@ -66,7 +66,7 @@ function makeSheet(rows) {
    （LINEのURLを入れたときの文面を確かめるのに使っています） */
 function run(fnName, sheet, payload, patch) {
   sent.length = 0;
-  const code = patch ? patch(srcLive) : src;
+  const code = patch ? patch(srcLive) : srcLive;
   const ctx = {
     console: { log() {}, warn() {}, error() {} },
     MailApp: { sendEmail: (to, subject, body) => sent.push({ 宛先: to, 件名: subject, 本文: body }) },
@@ -78,7 +78,7 @@ function run(fnName, sheet, payload, patch) {
       deleteProperty: k => { delete props[k]; },
       getKeys: () => Object.keys(props) }) },
     LockService: { getScriptLock: () => ({ waitLock(){}, releaseLock(){} }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => null, insertSheet: () => sheet }), getUi: () => { throw new Error('no ui'); }, flush() {} },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: name => name === '予約一覧' ? sheet : null, insertSheet: () => sheet }), getUi: () => { throw new Error('no ui'); }, flush() {} },
     DriveApp: {},
     ContentService: { createTextOutput: t => ({ setMimeType: () => t }), MimeType: { JSON: 'json' } },
     Utilities: {
@@ -123,7 +123,8 @@ function inspect(label, messages) {
     menus: [{ name: 'カット' }], staffName: 'MATTEO', staffId: 'st01',
     nominationFee: 0, totalPrice: 6900,
     customer: { name: '山田 太郎', tel: '09011112222' }   // フリガナ・メール・来店回数・要望が無い
-  });
+  }, s => s.replace("const NOTIFY_EMAIL  = '';", "const NOTIFY_EMAIL  = 'store@example.com';"));
+  if (!r.out.ok || r.sent.length !== 1) problems.push('1. 情報が欠けた予約の店舗通知を作成できない');
   inspect('1. フリガナ・メール・ご要望が無い予約', r.sent);
 }
 
@@ -139,6 +140,7 @@ function inspect(label, messages) {
     customer: { name: '佐藤 花子', kana: 'サトウ ハナコ', tel: '09033334444',
                 email: 'x@example.com', visit: '初めて', request: '' }
   });
+  if (!r.out.ok || r.sent.length !== 1) problems.push('2. お見積り予約の確認メールを作成できない');
   inspect('2. 金額がお見積りの予約', r.sent);
 }
 
@@ -157,6 +159,7 @@ function inspect(label, messages) {
                 email: 'y@example.com', visit: '2回目以降',
                 request: '前回より短めでお願いします。\n分け目は右です。' }
   });
+  if (!r.out.ok || r.sent.length !== 1) problems.push('3. 長いメニュー名・改行入りご要望の確認メールを作成できない');
   inspect('3. 長いメニュー名・改行入りのご要望', r.sent);
 }
 
@@ -164,7 +167,7 @@ function inspect(label, messages) {
 {
   const k = day(30);
   const sheet = makeSheet([{
-    予約番号: 'LM-MAIL4', 来店日: k, 開始: '10:00', 終了: '11:10',
+    予約番号: 'LM-MAIL4', 来店日: k, 開始: '10:00', 終了: '11:10', '所要(分)': 70,
     メニュー: 'カット', 担当: 'MATTEO', 担当ID: 'st01', 合計金額: 6900,
     お名前: '高橋 次郎', 電話番号: "'09077778888", メール: 'z@example.com', 状態: '予約確定'
   }]);
@@ -172,6 +175,7 @@ function inspect(label, messages) {
   const r = run('doChange_', sheet, { code: 'LM-MAIL4', tel: '09077778888',
     date: k2, time: '15:00', endTime: '16:10', minutes: 70 });
   console.log('\n返り値:', JSON.stringify(r.out));
+  if (!r.out.ok || r.sent.length !== 1) problems.push('4. 日時変更の確認メールを作成できない');
   inspect('4. 日時変更', r.sent);
 }
 
@@ -179,13 +183,14 @@ function inspect(label, messages) {
 {
   const k = day(30);
   const sheet = makeSheet([{
-    予約番号: 'LM-MAIL5', 来店日: k, 開始: '10:00', 終了: '11:10',
+    予約番号: 'LM-MAIL5', 来店日: k, 開始: '10:00', 終了: '11:10', '所要(分)': 70,
     メニュー: 'カット', 担当: 'MATTEO', 担当ID: 'st01', 合計金額: 6900,
     お名前: '田中 三郎', 電話番号: "'09099990000", メール: 'w@example.com', 状態: '予約確定'
   }]);
   // 予約確認ページの照会経由では code と tel しか送っていない
   const r = run('doCancel_', sheet, { code: 'LM-MAIL5', tel: '09099990000' });
   console.log('\n返り値:', JSON.stringify(r.out));
+  if (!r.out.ok || r.sent.length !== 1) problems.push('5. キャンセルの確認メールを作成できない');
   inspect('5. キャンセル', r.sent);
 }
 
@@ -258,6 +263,24 @@ function inspect(label, messages) {
     problems.push(`7. もう一度実行すると、同じお客様にリマインドが${again.sent.length}通目として届く`);
   } else {
     console.log('  ・もう一度実行しても、二通目は送られません');
+  }
+}
+
+for (const scenario of [
+  { name: '定額', menus: [{ name: 'カット', price: 4000, priceFrom: false }], total: 4000, expected: '4,000円（税込）' },
+  { name: '下限料金', menus: [{ name: 'カット', price: 4000, priceFrom: true }], total: 4000, expected: '4,000円〜（税込）' },
+  { name: '定額と見積りの組合せ', menus: [{ name: 'カット', price: 4000 }, { name: '追加施術', price: 0 }], total: 4000, expected: '4,000円〜（税込）' },
+  { name: '全額見積り', menus: [{ name: '追加施術', price: 0 }], total: 0, expected: 'お見積り' }
+]) {
+  const result = run('doReserve_', makeSheet([]), {
+    code: 'LM-PRICE', date: day(15), time: '10:00', totalMinutes: 60,
+    menus: scenario.menus, totalPrice: scenario.total, totalLabel: scenario.total ? '¥4,000〜' : 'お見積り',
+    staffName: 'MATTEO', staffId: 'st01', nominationFee: 0,
+    customer: { name: '料金試験', tel: '09000000000', email: 'customer@example.com' }
+  }, source => source.replace("const NOTIFY_EMAIL  = '';", "const NOTIFY_EMAIL  = 'store@example.com';"));
+  if (!result.out.ok || result.sent.length !== 2) problems.push(`料金・${scenario.name}：店舗とお客様の2通を作成できない`);
+  for (const message of result.sent) {
+    if (!message.本文.includes(scenario.expected)) problems.push(`料金・${scenario.name}：${message.宛先}への料金表記が違う`);
   }
 }
 

@@ -409,9 +409,15 @@ async function doLookup() {
   btn.disabled = true;
   btn.textContent = '確認中…';
   const version = ++lookupVersion;
-  const res = await lookupReservation(code, tel);
-  btn.disabled = false;
-  btn.textContent = 'ご予約を確認する';
+  let res;
+  try {
+    res = await lookupReservation(code, tel);
+  } catch (e) {
+    res = { ok: false, error: '予約内容を確認できませんでした。通信状況をご確認のうえ、もう一度お試しください。' };
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'ご予約を確認する';
+  }
   if (version !== lookupVersion) return;
 
   if (!res.ok) {
@@ -573,12 +579,18 @@ document.addEventListener('DOMContentLoaded', () => {
     busy(btn, true);
     pendingBookingActions.add(normalizeCode(code));
     const originalReceipt = markBookingUnconfirmed(code, r.lookupTel);
-    const res = await sendToEndpoint({ type: 'cancel', code, tel: r.lookupTel,
-      fromDate: r.date, fromTime: r.time });
-    lookupVersion++;
-    pendingBookingActions.delete(normalizeCode(code));
-    clearFlash();
-    busy(btn, false, 'この予約をキャンセルする');
+    let res;
+    try {
+      res = await sendToEndpoint({ type: 'cancel', code, tel: r.lookupTel,
+        fromDate: r.date, fromTime: r.time });
+    } catch (err) {
+      res = { ok: false };
+    } finally {
+      lookupVersion++;
+      pendingBookingActions.delete(normalizeCode(code));
+      clearFlash();
+      busy(btn, false, 'この予約をキャンセルする');
+    }
 
     if (res.noEndpoint || res.deadline) {
       restoreBookingDelivery(code, originalReceipt, r);
@@ -681,11 +693,17 @@ document.addEventListener('DOMContentLoaded', () => {
     busy(btn, true);
     pendingBookingActions.add(normalizeCode(code));
     const originalReceipt = markBookingUnconfirmed(code);
-    const res = await sendCancellation(r);
-    lookupVersion++;
-    pendingBookingActions.delete(normalizeCode(code));
-    clearFlash();
-    busy(btn, false, 'この予約をキャンセルする');
+    let res;
+    try {
+      res = await sendCancellation(r);
+    } catch (err) {
+      res = { ok: false };
+    } finally {
+      lookupVersion++;
+      pendingBookingActions.delete(normalizeCode(code));
+      clearFlash();
+      busy(btn, false, 'この予約をキャンセルする');
+    }
 
     if (res.noEndpoint || res.deadline) {
       restoreBookingDelivery(code, originalReceipt, r);

@@ -2336,6 +2336,55 @@ console.log('\n【店側の入口】施術メモ');
   }
   String(r.sheet.at(0, '状態')) === '予約確定'
     ? ok('列の無い台帳でも「状態」は無事') : note('列の無い台帳に書くと', `「状態」が「${r.sheet.at(0, '状態')}」に化ける`);
+
+  const shared = withRow(HEAD);
+  const saveShared = payload => run('doAdminNote_', shared,
+    { password: 'himitsu', code: 'LM-MEMO1', ...payload }, { ADMIN_PASSWORD: 'himitsu' }).out;
+  const first = saveShared({ expectedNote: '', note: '担当Aの追記' });
+  const stale = saveShared({ expectedNote: '', note: '担当Bの追記' });
+  first.ok && stale.conflict && shared.at(0, '施術メモ') === '担当Aの追記'
+    ? ok('別画面の古いメモでは、新しい申し送りを上書きしない')
+    : note('古いメモの保存', 'が別画面の申し送りを上書きする');
+  const retry = saveShared({ expectedNote: '', note: '担当Aの追記' });
+  retry.ok && shared.at(0, '施術メモ') === '担当Aの追記'
+    ? ok('保存後に返事を失った同じ内容の再送は成功扱いにする')
+    : note('同じ内容の再送', 'を失敗扱いにする');
+  const fresh = saveShared({ expectedNote: '担当Aの追記', note: '担当Bの追記' });
+  fresh.ok && shared.at(0, '施術メモ') === '担当Bの追記'
+    ? ok('最新の申し送りを読んだ後の更新は保存できる')
+    : note('最新のメモへの更新', 'が保存できない');
+  const googleWrite = payload => run('(sheet, data) => doAdminNote_(sheet, Object.assign({}, data, { googleAdminContext: GOOGLE_ADMIN_CONTEXT }))',
+    shared, { code: 'LM-MEMO1', ...payload }).out;
+  const missingBase = googleWrite({ note: '元の内容なし' });
+  !missingBase.ok && shared.at(0, '施術メモ') === '担当Bの追記'
+    ? ok('Google管理のメモ保存は元の内容が無ければ断る')
+    : note('元の内容がないGoogle管理のメモ', 'で台帳が書き換わる');
+  const googleFresh = googleWrite({ expectedNote: '担当Bの追記', note: 'Google管理の追記' });
+  googleFresh.ok && shared.at(0, '施術メモ') === 'Google管理の追記'
+    ? ok('Google管理でも元の内容が一致すれば保存できる')
+    : note('Google管理のメモ', 'が元の内容一致でも保存できない');
+  shared._data[0][HEAD.indexOf('施術メモ')] = '  Google管理の追記  ';
+  const spaced = googleWrite({ expectedNote: 'Google管理の追記', note: '余白を除いた追記' });
+  spaced.ok && shared.at(0, '施術メモ') === '余白を除いた追記'
+    ? ok('台帳のメモに余白があっても画面と同じ内容として比較する')
+    : note('余白のある施術メモ', 'を画面から更新できない');
+  const formula = googleWrite({ expectedNote: '余白を除いた追記', note: '=前回と同じ' });
+  const formulaRetry = googleWrite({ expectedNote: '余白を除いた追記', note: '=前回と同じ' });
+  formula.ok && formulaRetry.ok && shared.at(0, '施術メモ') === "'=前回と同じ"
+    ? ok('数式よけの記号があるメモでも、同じ内容の再送を安全に受ける')
+    : note('数式に見えるメモの再送', 'で保存結果と台帳が食い違う');
+  const longNote = 'あ'.repeat(999) + ' ' + '続き';
+  const truncated = googleWrite({ expectedNote: '=前回と同じ', note: longNote });
+  const truncatedRetry = googleWrite({ expectedNote: '=前回と同じ', note: longNote });
+  const afterTruncated = googleWrite({ expectedNote: truncated.note, note: '切り詰め後の追記' });
+  truncated.ok && truncatedRetry.ok && afterTruncated.ok && shared.at(0, '施術メモ') === '切り詰め後の追記'
+    ? ok('上限で切り詰めた末尾が空白でも、同じ内容の再送と次の更新ができる')
+    : note('切り詰め後のメモ', 'で再送か次の更新を誤って競合扱いにする');
+  shared._data[0][HEAD.indexOf('施術メモ')] = '前回のメモ\r\n次回の申し送り';
+  const lineBreak = googleWrite({ expectedNote: '前回のメモ\n次回の申し送り', note: '改行後に追記' });
+  lineBreak.ok && shared.at(0, '施術メモ') === '改行後に追記'
+    ? ok('台帳と入力欄の改行コードが違っても同じ元のメモとして更新できる')
+    : note('改行を含むメモ', 'を入力欄から更新できない');
 }
 
 /* ============================================================
