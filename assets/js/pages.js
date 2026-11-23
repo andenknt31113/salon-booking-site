@@ -669,9 +669,15 @@ function initReviewForm() {
 
     btn.disabled = true;
     btn.textContent = '送信中…';
-    const res = await sendReview(payload);
-    btn.disabled = false;
-    btn.textContent = 'ご感想を送る';
+    let res;
+    try {
+      res = await sendReview(payload);
+    } catch (e) {
+      res = { ok: false, error: '通信に失敗しました。時間をおいてお試しください。' };
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'ご感想を送る';
+    }
 
     if (!res.ok) {
       err.textContent = res.error || '送信できませんでした。';

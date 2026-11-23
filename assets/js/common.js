@@ -1172,23 +1172,32 @@ function contactWay({ html = false } = {}) {
 }
 
 /** 口コミを送る。予約番号と電話番号が一致した予約にだけ書けます。 */
+const REVIEW_REQUEST_TIMEOUT_MS = 30000;
+
 async function sendReview(payload) {
   if (!SALON.reservationEndpoint) {
     return { ok: false, error: 'ただいまご感想の投稿をご利用いただけません。' };
   }
   try {
-    const res = await fetch(SALON.reservationEndpoint, {
+    const { ok, data } = await readJsonWithDeadline(signal => fetch(SALON.reservationEndpoint, {
       method: 'POST',
+      cache: 'no-store',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ type: 'review', ...payload })
-    });
-    const data = await res.json();
+      body: JSON.stringify({ type: 'review', ...payload }),
+      signal
+    }), REVIEW_REQUEST_TIMEOUT_MS);
+    if (!ok) {
+      return { ok: false, error: 'ご感想の送信に接続できませんでした。時間をおいてお試しください。' };
+    }
     // 照会と同じ理由で、形が違う応答は失敗として扱います
     if (!data || typeof data.ok !== 'boolean') {
       return { ok: false, error: '受信先から予期しない応答が返りました。' };
     }
     return data;
   } catch (e) {
+    if (e?.name === 'AbortError') {
+      return { ok: false, error: '送信に時間がかかっています。時間をおいてもう一度お試しください。' };
+    }
     console.warn('ご感想を送れませんでした', e);
     return { ok: false, error: '通信に失敗しました。時間をおいてお試しください。' };
   }
@@ -1593,6 +1602,18 @@ function stickyCta() {
  *  構造化データ（Google検索・マップ向け）
  *  店舗情報を data.js から組み立てて埋め込みます。
  * ============================================================ */
+function parseJapaneseAddress(address) {
+  const raw = String(address || '').trim();
+  if (!raw) return { addressRegion: '', addressLocality: '', streetAddress: '' };
+  const prefMatch = raw.match(/^(東京都|北海道|(?:京都|大阪)府|.{2,3}県)/);
+  const addressRegion = prefMatch ? prefMatch[1] : '';
+  const afterPref = addressRegion ? raw.slice(addressRegion.length) : raw;
+  const cityMatch = afterPref.match(/^(?:四日市市|廿日市市|野々市市|[^\s\d０-９]+?(?:市[^\s\d０-９]+?区|郡[^\s\d０-９]+?[町村]|市|区|町|村))/);
+  const addressLocality = cityMatch ? cityMatch[0] : '';
+  const streetAddress = (addressLocality ? afterPref.slice(addressLocality.length) : afterPref).trim();
+  return { addressRegion, addressLocality, streetAddress };
+}
+
 function injectStructuredData() {
   if (currentPage() !== 'index.html') return;
 
@@ -1600,6 +1621,16 @@ function injectStructuredData() {
   const prices = SALON.coupons.map(c => c.price)
     .concat(allMenuItems().map(m => m.price))
     .filter(Boolean);
+  const parsedAddress = parseJapaneseAddress(SALON.address);
+  const rawBasePath = location.pathname.replace(/index\.html$/, '');
+  const baseUrl = location.origin + (rawBasePath.endsWith('/') ? rawBasePath : rawBasePath + '/');
+  const postalAddress = {
+    '@type': 'PostalAddress',
+    addressCountry: 'JP',
+    streetAddress: parsedAddress.streetAddress || String(SALON.address || '').trim()
+  };
+  if (parsedAddress.addressRegion) postalAddress.addressRegion = parsedAddress.addressRegion;
+  if (parsedAddress.addressLocality) postalAddress.addressLocality = parsedAddress.addressLocality;
 
   const data = {
     '@context': 'https://schema.org',
@@ -1607,15 +1638,9 @@ function injectStructuredData() {
     name: SALON.fullName || `${SALON.name} ${SALON.nameSub || ''}`.trim(),
     alternateName: SALON.nameJa,
     description: SALON.description,
-    address: {
-      '@type': 'PostalAddress',
-      addressCountry: 'JP',
-      addressRegion: '茨城県',
-      addressLocality: '龍ケ崎市',
-      streetAddress: SALON.address.replace(/^茨城県龍ケ崎市/, '')
-    },
-    url: location.origin + location.pathname.replace(/index\.html$/, ''),
-    image: location.origin + location.pathname.replace(/index\.html$/, '') + 'assets/ogp.png'
+    address: postalAddress,
+    url: baseUrl,
+    image: baseUrl + 'assets/ogp.png'
   };
 
   if (Array.isArray(b.closedWeekdays) && b.closedWeekdays.length === 0

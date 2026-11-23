@@ -16,11 +16,14 @@ on:
       - 'tools/commit-publication.mjs'
       - 'tools/sync-asset-versions.mjs'
       - 'tools/sync-site-url.mjs'
+      - 'tools/sync-store-meta.mjs'
       - 'tools/audit-store-config.mjs'
       - 'test/asset-versions.mjs'
       - 'test/directions-layout.mjs'
       - 'test/not-found-page.mjs'
+      - 'test/frontend-hardening.mjs'
       - 'test/sync-site-url.mjs'
+      - 'test/sync-store-meta.mjs'
       - 'test/audit-store-config.mjs'
       - 'test/reservation-link.mjs'
       - 'test/prepare-site.mjs'
@@ -78,8 +81,9 @@ jobs:
       - run: node --test test/commit-publication.mjs test/publication-workflow.mjs
       - run: node test/publish-menus.mjs
       - run: node tools/publish-menus.mjs --check-local
-      - run: node --test test/asset-versions.mjs test/directions-layout.mjs test/not-found-page.mjs test/sync-site-url.mjs test/audit-store-config.mjs test/reservation-link.mjs
+      - run: node --test test/asset-versions.mjs test/directions-layout.mjs test/not-found-page.mjs test/frontend-hardening.mjs test/sync-site-url.mjs test/sync-store-meta.mjs test/audit-store-config.mjs test/reservation-link.mjs
       - run: node tools/sync-site-url.mjs --check
+      - run: node tools/sync-store-meta.mjs --check
       - run: node tools/audit-store-config.mjs
       - run: node --test test/prepare-site.mjs
       - run: node tools/prepare-site.mjs "$RUNNER_TEMP/public-site"

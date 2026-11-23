@@ -772,7 +772,17 @@ function icsStamp(dateKey, time) {
 }
 
 function buildIcs(r) {
-  const esc = t => String(t || '').replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+  const esc = t => String(t || '').replace(/\r\n?/g, '\n').replace(/([,;\\])/g, '\\$1').replace(/\n/g, '\\n');
+  const salonId = String(SALON.name || 'salon').replace(/[^A-Za-z0-9_-]/g, '') || 'salon';
+  const safeCode = typeof r.code === 'string' && /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]{1,20}$/.test(r.code.trim())
+    ? r.code.trim().toUpperCase() : '';
+  let mypageUrl;
+  try {
+    mypageUrl = new URL('mypage.html', location.href).href;
+  } catch (e) {
+    mypageUrl = String(location.href || '').replace(/reserve\.html.*$/, 'mypage.html');
+  }
+  if (safeCode) mypageUrl += '?code=' + encodeURIComponent(safeCode);
   const place = [SALON.fullName || SALON.name, SALON.address].filter(Boolean).join(' ');
   const detail = [
     '予約番号：' + r.code,
@@ -780,13 +790,13 @@ function buildIcs(r) {
     'ご担当：' + r.staffName,
     '合計：' + (r.totalLabel || yen(r.totalPrice)),
     SALON.tel ? 'TEL：' + SALON.tel : '',
-    '予約の確認・キャンセル：' + location.href.replace(/reserve\.html.*$/, 'mypage.html')
+    '予約の確認・キャンセル：' + mypageUrl
   ].filter(Boolean).join('\n');
 
   return [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//ZER01//reservation//JA',
+    'PRODID:-//' + salonId + '//reservation//JA',
     'CALSCALE:GREGORIAN',
     'BEGIN:VTIMEZONE',
     'TZID:Asia/Tokyo',
@@ -798,7 +808,7 @@ function buildIcs(r) {
     'END:STANDARD',
     'END:VTIMEZONE',
     'BEGIN:VEVENT',
-    'UID:' + r.code + '@zer01',
+    'UID:' + r.code + '@' + salonId.toLowerCase(),
     // DTSTAMP は「この予定を書き出した時刻」なので、来店日時ではなく今のUTC
     'DTSTAMP:' + new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, ''),
     'DTSTART;TZID=Asia/Tokyo:' + icsStamp(r.date, r.time),

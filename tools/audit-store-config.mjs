@@ -48,13 +48,18 @@ export async function auditStoreConfig(root = ROOT) {
     }
   }
 
-  // 2. 公開HTML 8件のタイトル・OGPに現在の店名が入っているか
+  // 2. 公開HTML 8件のタイトル・OGP と admin-google.html に現在の店名が入っているか
   for (const page of URL_HTML_PAGES) {
     const html = await readFile(resolve(root, page), 'utf8');
     const title = html.match(/<title>([^<]+)<\/title>/)?.[1] || '';
     const ogSite = html.match(/<meta\s+property="og:site_name"\s+content="([^"]+)"/)?.[1] || '';
     if (!title.includes(fullBrand)) errors.push(`${page} の <title> に店名「${fullBrand}」が含まれていません`);
     if (ogSite !== fullBrand) errors.push(`${page} の og:site_name（"${ogSite}"）が店名「${fullBrand}」と一致しません`);
+  }
+  const adminGoogleHtml = await readFile(resolve(root, 'admin-google.html'), 'utf8');
+  const adminGoogleTitle = adminGoogleHtml.match(/<title>([^<]+)<\/title>/)?.[1] || '';
+  if (!adminGoogleTitle.includes(String(salon.name || '').trim())) {
+    errors.push(`admin-google.html の <title>（"${adminGoogleTitle}"）に店名「${salon.name}」が含まれていません`);
   }
 
   // 3. サイトURL 12ファイルの一致
@@ -106,9 +111,9 @@ export async function auditStoreConfig(root = ROOT) {
 
 const TEMPLATE_CHECKLIST = [
   '1. assets/js/data.js の店舗情報・メニュー・スタッフ・スタイル・reservationEndpoint・事業者情報を新店舗へ更新',
-  '2. gas/Code.gs の SALON_NAME / SALON_TEL / SALON_ADDRESS / SALON_STAFF_ID / SALON_STAFF_NAME / SEATS / LINE_ADD_URL を更新',
-  '3. assets/ 配下の写真（logo, shop, staff, style, ogp.png）を新店舗の素材へ差し替え',
-  '4. 各公開HTMLの <title> / og:site_name / og:title / meta description / privacy.html の保管文面を新店舗へ更新',
+  '2. assets/ 配下の写真（logo, shop, staff, style, ogp.png）を新店舗の素材へ差し替え',
+  '3. privacy.html の保管文面・各ページの meta description 等を新店舗へ更新',
+  '4. node tools/sync-store-meta.mjs --write で gas/Code.gs と HTML 9件の店名・電話・住所・スタッフを一括同期',
   '5. node tools/sync-site-url.mjs --write https://<新ドメインまたはPages URL>/ で12ファイルのURLを一括同期',
   '6. node tools/publish-menus.mjs --write-local && node tools/sync-asset-versions.mjs --write で初期HTMLとハッシュ版を同期',
   '7. node tools/audit-store-config.mjs --strict と node tools/verify-booking.mjs で漏れゼロを検証'

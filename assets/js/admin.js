@@ -239,24 +239,40 @@ function adminTransportError(payload, httpStatus = 0) {
   return { ok: false, transportError: true, httpStatus, error };
 }
 
+const ADMIN_REQUEST_TIMEOUT_MS = 45000;
+
 async function adminPost(payload) {
   if (!SALON.reservationEndpoint) {
     return { ok: false, error: '受信先（Google Apps Script）が未設定です。' };
   }
+  const configured = SALON.bookingTransport && SALON.bookingTransport.writeTimeoutMs;
+  const timeoutMs = Number.isFinite(configured) && configured > 0 ? configured : ADMIN_REQUEST_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timer;
   let httpStatus = 0;
   try {
-    const res = await fetch(SALON.reservationEndpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ ...payload, password: adminPw, token: adminToken })
+    const request = (async () => {
+      const res = await fetch(SALON.reservationEndpoint, {
+        method: 'POST',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ ...payload, password: adminPw, token: adminToken }),
+        signal: controller.signal
+      });
+      httpStatus = res.status;
+      if (!res.ok) return adminTransportError(payload, httpStatus);
+      const result = await res.json();
+      if (!result || typeof result.ok !== 'boolean') return adminTransportError(payload, httpStatus);
+      return result;
+    })();
+    const deadline = new Promise((_resolve, reject) => {
+      timer = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, timeoutMs);
     });
-    httpStatus = res.status;
-    if (!res.ok) return adminTransportError(payload, httpStatus);
-    const result = await res.json();
-    if (!result || typeof result.ok !== 'boolean') return adminTransportError(payload, httpStatus);
-    return result;
+    return await Promise.race([request, deadline]);
   } catch (error) {
     return adminTransportError(payload, httpStatus);
+  } finally {
+    clearTimeout(timer);
   }
 }
 

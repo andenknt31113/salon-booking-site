@@ -19,7 +19,7 @@ test('現在のリポジトリは店舗設定の整合エラーが0件で、未�
 test('他店舗へ複製した際に店名や電話番号の書き換え漏れがあればエラーで止める', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'salon-audit-'));
   try {
-    for (const entry of [...URL_HTML_PAGES, '404.html', 'sitemap.xml', 'robots.txt', 'gas/Code.gs', 'assets']) {
+    for (const entry of [...URL_HTML_PAGES, 'admin-google.html', '404.html', 'sitemap.xml', 'robots.txt', 'gas/Code.gs', 'assets']) {
       await cp(resolve(ROOT, entry), resolve(dir, entry), { recursive: true });
     }
     const gasPath = resolve(dir, 'gas/Code.gs');
