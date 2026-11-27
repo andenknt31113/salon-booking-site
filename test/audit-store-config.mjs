@@ -29,6 +29,24 @@ test('他店舗へ複製した際に店名や電話番号の書き換え漏れ�
     const report = await auditStoreConfig(dir);
     assert.equal(report.ok, false);
     assert.ok(report.errors.some(msg => msg.includes('電話番号が不一致')), '電話番号の不一致を検出する');
+
+    const adminPath = resolve(dir, 'admin-google.html');
+    const brokenAdmin = (await readFile(adminPath, 'utf8'))
+      .replace('<p class="eyebrow">ZER01 barber/lounge</p>', '<p class="eyebrow">OLD SALON</p>')
+      .replace('<strong>ZER01 店舗の管理</strong>', '<strong>OLD 店舗の管理</strong>');
+    await writeFile(adminPath, brokenAdmin, 'utf8');
+    const indexPath = resolve(dir, 'index.html');
+    const brokenIndex = (await readFile(indexPath, 'utf8'))
+      .replace('title="ZER01の場所を示すGoogleマップ"', 'title="OLDの場所を示すGoogleマップ"')
+      .replace(/<iframe src="https:\/\/www\.google\.com\/maps\/embed[^"]+"/, '<iframe src="https://www.google.com/maps/embed?pb=wrong"');
+    await writeFile(indexPath, brokenIndex, 'utf8');
+
+    const report2 = await auditStoreConfig(dir);
+    assert.equal(report2.ok, false);
+    assert.ok(report2.errors.some(msg => msg.includes('eyebrow')), 'admin-google.html eyebrow のズレを検出する');
+    assert.ok(report2.errors.some(msg => msg.includes('管理ヘッダー')), 'admin-google.html workspace-bar のズレを検出する');
+    assert.ok(report2.errors.some(msg => msg.includes('iframe src')), 'index.html 地図URL のズレを検出する');
+    assert.ok(report2.errors.some(msg => msg.includes('iframe title')), 'index.html 地図title のズレを検出する');
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

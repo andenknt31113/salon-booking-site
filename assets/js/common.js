@@ -163,9 +163,27 @@ function toKatakana(v) {
   return out;
 }
 
-/** 電話番号：全角と、いろいろな形の「ー」を半角に揃える */
+/** 電話番号：全角と、いろいろな形の「ー」、+81や(090)形式の自動入力を国内表記に揃える */
 function normalizeTel(v) {
-  return toHalfWidth(v).replace(/[‐‑‒–—―ー−ｰ]/g, '-').replace(/\s+/g, '').trim();
+  let tel = toHalfWidth(v).replace(/[‐‑‒–—―ー−ｰ]/g, '-').replace(/\s+/g, '').trim();
+  if (/^\+81/.test(tel)) {
+    const rest = tel.slice(3)
+      .replace(/^-?(?:\(0\))?-?/, '')
+      .replace(/[()]/g, '-')
+      .replace(/-+/g, '-')
+      .replace(/^-|-$/g, '');
+    const digits = rest.replace(/\D/g, '');
+    if (digits.length === 9 || digits.length === 10) {
+      tel = (digits.startsWith('0') && digits.length === 10 ? '' : '0') + rest;
+    } else if (digits.length === 11 && digits.startsWith('0')) {
+      tel = rest;
+    }
+  } else if (/^\(0\d{1,4}\)/.test(tel)) {
+    tel = tel.replace(/^\((0\d{1,4})\)-?/, '$1-').replace(/[()]/g, '').replace(/-+/g, '-').replace(/-$/g, '');
+  } else if (/^0\d{1,4}\(\d{1,4}\)/.test(tel)) {
+    tel = tel.replace(/[()]/g, '-').replace(/-+/g, '-').replace(/-$/g, '');
+  }
+  return tel;
 }
 
 /** メールアドレス：全角のまま送られると届きません */

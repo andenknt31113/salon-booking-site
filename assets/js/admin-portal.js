@@ -43,7 +43,7 @@ function showAdmin(result) {
   managementView.hidden = false;
   document.documentElement.classList.add('is-managing');
   document.querySelector('#account-label').textContent = user.email || '管理者';
-  frame.src = 'admin.html?design=a&google=1&v=20261123-admin-timeout';
+  frame.src = 'admin.html?design=a&google=1&v=20261127-admin-ux';
 }
 
 async function post(body, signal) {
@@ -174,9 +174,17 @@ async function signIn() {
   } catch (error) {
     user = null;
     loginStatus.textContent = 'まだログインしていません。';
-    showError(error?.code === 'auth/popup-blocked'
-      ? 'Googleの画面を開けません。このサイトのポップアップを許可し、ChromeかSafariでお試しください。'
-      : 'Googleログインを完了できませんでした。通信とアカウントをご確認ください。');
+    const code = error?.code || '';
+    const host = typeof location !== 'undefined' && location?.hostname ? `（${location.hostname}）` : '';
+    if (code === 'auth/popup-blocked') {
+      showError('Googleの画面を開けません。このサイトのポップアップを許可し、ChromeかSafariでお試しください。');
+    } else if (code === 'auth/unauthorized-domain') {
+      showError(`この公開URL${host}はGoogleログインの許可ドメインに未登録です。制作担当者へ連絡し、Firebaseの承認済みドメイン設定を確認してください。`);
+    } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+      showError('Googleのアカウント選択画面が閉じられました。もう一度「Googleでログイン」を押してお試しください。');
+    } else {
+      showError('Googleログインを完了できませんでした。通信とアカウントをご確認ください。');
+    }
   } finally {
     clearTimeout(waitNotice);
     busy = false;

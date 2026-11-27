@@ -6,7 +6,11 @@ import vm from 'node:vm';
 const DATA_SOURCE = readFileSync(new URL('../assets/js/data.js', import.meta.url), 'utf8');
 const COMMON_SOURCE = readFileSync(new URL('../assets/js/common.js', import.meta.url), 'utf8');
 const RESERVE_SOURCE = readFileSync(new URL('../assets/js/reserve.js', import.meta.url), 'utf8');
+const MYPAGE_SOURCE = readFileSync(new URL('../assets/js/mypage.js', import.meta.url), 'utf8');
 const ADMIN_SOURCE = readFileSync(new URL('../assets/js/admin.js', import.meta.url), 'utf8');
+const STYLE_CSS = readFileSync(new URL('../assets/css/style.css', import.meta.url), 'utf8');
+const RESERVE_HTML = readFileSync(new URL('../reserve.html', import.meta.url), 'utf8');
+const MYPAGE_HTML = readFileSync(new URL('../mypage.html', import.meta.url), 'utf8');
 
 function createCommonContext({ pathname = '/salon-booking-site/', origin = 'https://andenknt31113.github.io', fetchImpl } = {}) {
   const appended = [];
@@ -27,8 +31,15 @@ function createCommonContext({ pathname = '/salon-booking-site/', origin = 'http
     fetch: fetchImpl || (async () => { throw new Error('unexpected fetch'); })
   });
   vm.runInContext(DATA_SOURCE + '\nglobalThis.SALON = SALON;', context);
-  vm.runInContext(COMMON_SOURCE, context);
+  vm.runInContext(COMMON_SOURCE + '\nglobalThis.CHANGE_KEY = CHANGE_KEY; globalThis.allMenuItems = allMenuItems;', context);
   return { context, appended };
+}
+
+function loadReserve(context) {
+  vm.runInContext(
+    RESERVE_SOURCE + '\nglobalThis.state = state; globalThis.VALIDATORS = VALIDATORS; globalThis.DRAFT_KEY = DRAFT_KEY;',
+    context
+  );
 }
 
 test('parseJapaneseAddress は全国各地の住所を都道府県・市区町村・番地へ分解し、ZER01は従来どおり一致する', () => {
@@ -140,4 +151,233 @@ test('旧 adminPost はタイムアウト時にボタンを固めず transportEr
   assert.equal(res.transportError, true);
   assert.equal(seenOptions.cache, 'no-store');
   assert.ok(seenOptions.signal);
+});
+
+test('normalizeTel は +81 や括弧付き自動入力を国内番号に揃え、VALIDATORS.kana は中黒を許可する', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  loadReserve(context);
+  assert.equal(context.normalizeTel('+81 90-1234-5678'), '090-1234-5678');
+  assert.equal(context.normalizeTel('+81-3-1234-5678'), '03-1234-5678');
+  assert.equal(context.normalizeTel('+81 (0)90-1234-5678'), '090-1234-5678');
+  assert.equal(context.normalizeTel('+81 090-1234-5678'), '090-1234-5678');
+  assert.equal(context.normalizeTel('(090) 1234-5678'), '090-1234-5678');
+  assert.equal(context.normalizeTel('03(1234)5678'), '03-1234-5678');
+  assert.equal(context.normalizeTel('０９０ー１２３４ー５６７８'), '090-1234-5678');
+  assert.equal(context.VALIDATORS.tel(context.normalizeTel('+81 90-1234-5678')), true);
+  assert.equal(context.VALIDATORS.tel(context.normalizeTel('+81-3-1234-5678')), true);
+  assert.equal(context.VALIDATORS.tel(context.normalizeTel('+1 555-123-4567')), false);
+  assert.equal(context.VALIDATORS.kana('マッテオ・ロッシ'), true);
+  assert.equal(context.VALIDATORS.kana('ヤマダ タロウ'), true);
+  assert.equal(context.VALIDATORS.kana('やまだ'), false);
+});
+
+test('buildIcs は別端末変更の menuText とお見積り表記を落とさず、¥0 を出さない', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  loadReserve(context);
+  const ics = context.buildIcs({
+    code: 'LM-XDEV1', date: '2026-12-01', time: '10:00', endTime: '12:00',
+    menuText: 'カウンセリング相談コース', staffName: 'MATTEO', totalPrice: 0
+  });
+  const unfolded = ics.replace(/\r\n /g, '');
+  assert.equal(unfolded.includes('メニュー：カウンセリング相談コース'), true);
+  assert.equal(unfolded.includes('合計：お見積り'), true);
+  assert.equal(unfolded.includes('¥0'), false);
+  assert.equal(context.reservationTotalText({ totalPrice: 0 }), 'お見積り');
+  assert.equal(context.reservationTotalText({ totalPrice: 0, totalLabel: 'お見積り' }), 'お見積り');
+  assert.equal(context.reservationTotalText({ totalPrice: 6900 }), '¥6,900');
+});
+
+test('日時変更モードは ?change=1 の再読込でも保持し、通常アクセスでは解除する', () => {
+  const store = new Map();
+  const storage = {
+    getItem: key => (store.has(key) ? store.get(key) : null),
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: key => store.delete(key)
+  };
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  context.sessionStorage = storage;
+  context.location.search = '?change=1';
+  loadReserve(context);
+  const target = { code: 'LM-CHG1', date: '2026-12-10', time: '10:00', staffName: 'MATTEO', totalMinutes: 60 };
+  storage.setItem(context.CHANGE_KEY, JSON.stringify(target));
+  storage.setItem(context.DRAFT_KEY, JSON.stringify({ step: 1 }));
+
+  assert.equal(context.loadChangeTarget(), true);
+  assert.ok(storage.getItem(context.CHANGE_KEY), '?change=1 の初回読込で変更対象を消さない');
+  context.saveDraft();
+  assert.equal(storage.getItem(context.DRAFT_KEY), JSON.stringify({ step: 1 }), '変更モード中は新規下書きを上書きしない');
+
+  // 通常アクセスでは古い変更対象を消して新規予約へ戻す
+  context.location.search = '';
+  assert.equal(context.loadChangeTarget(), false);
+  assert.equal(storage.getItem(context.CHANGE_KEY), null);
+});
+
+test('applyQueryParams は既存下書きの上から ?menu= / ?coupon= へ切り替えて日時・step を初期化する', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  loadReserve(context);
+  context.state.step = 3;
+  context.state.couponId = context.SALON.coupons[0].id;
+  context.state.date = '2026-12-01';
+  context.state.time = '10:00';
+  const singleId = context.allMenuItems()[0].id;
+
+  context.applyQueryParams(`?menu=${encodeURIComponent(singleId)}`);
+  assert.equal(context.state.couponId, null);
+  assert.deepEqual(Array.from(context.state.menuIds), [singleId]);
+  assert.equal(context.state.step, 1);
+  assert.equal(context.state.date, null);
+  assert.equal(context.state.time, null);
+  assert.equal(vm.runInContext('selectionEdited', context), true);
+  assert.equal(vm.runInContext('queryMenuSelected', context), true);
+
+  const secondCoupon = context.SALON.coupons[1].id;
+  context.state.step = 3;
+  context.applyQueryParams(`?coupon=${encodeURIComponent(secondCoupon)}`);
+  assert.equal(context.state.couponId, secondCoupon);
+  assert.deepEqual(Array.from(context.state.menuIds), []);
+  assert.equal(context.state.step, 1);
+});
+
+test('renderCalendar の #cal-next は受付最終日（60日目）まで進めて61日以降で止まる', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  const elements = {
+    '#cal-duration': { textContent: '' },
+    '#cal-range': { textContent: '' },
+    '#cal-prev': { disabled: false },
+    '#cal-next': { disabled: false },
+    '#cal-head': { innerHTML: '' },
+    '#cal-body': { innerHTML: '' },
+    '#cal-legend': { innerHTML: '' }
+  };
+  context.document.querySelector = selector => elements[selector] || null;
+  loadReserve(context);
+  context.SALON.business.calendarDays = 7;
+  context.SALON.business.bookableDays = 60;
+
+  context.state.calOffset = 49;
+  context.renderCalendar();
+  assert.equal(elements['#cal-next'].disabled, false, '56〜60日目へ進める');
+
+  context.state.calOffset = 56;
+  context.renderCalendar();
+  assert.equal(elements['#cal-next'].disabled, true, '63日以降へは進めない');
+});
+
+test('mypage.js は過去の予約に安全な https の Google 口コミリンクを出し、不正URLは出さない', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/mypage.html' });
+  vm.runInContext(MYPAGE_SOURCE, context);
+  const pastRecord = {
+    code: 'LM-PAST1', status: 'reserved', date: '2020-01-01', time: '10:00', endTime: '11:00',
+    staffName: 'MATTEO', nominationFee: 0, menus: [{ name: 'カット' }],
+    totalMinutes: 60, totalPrice: 5000, customer: { name: '山田 太郎', tel: '09000000000', request: '' }
+  };
+
+  context.SALON.googleReviewUrl = 'https://g.page/r/example/review';
+  const html = context.bookingCard(pastRecord);
+  assert.match(html, /Googleで口コミを書く/);
+  assert.match(html, /target="_blank" rel="noopener noreferrer"/);
+  assert.equal(html.includes('reviews.html#write'), false);
+
+  for (const unsafe of ['', 'http://example.com', 'javascript:alert(1)']) {
+    context.SALON.googleReviewUrl = unsafe;
+    const omitted = context.bookingCard(pastRecord);
+    assert.equal(omitted.includes('data-review='), false, `不正・空URLでは口コミリンクを出さない: ${unsafe}`);
+  }
+});
+
+test('共通CSSに .btn-dark と --ink-3 が定義され、reserve.html / mypage.html の入力例とPWAタグが揃う', () => {
+  assert.match(STYLE_CSS, /--ink-3:\s*#[0-9A-Fa-f]{6}/);
+  assert.match(STYLE_CSS, /\.btn-dark\s*\{/);
+  assert.equal(RESERVE_HTML.includes('山田 花子'), false);
+  assert.equal(RESERVE_HTML.includes('ヤマダ ハナコ'), false);
+  assert.equal(RESERVE_HTML.includes('placeholder="山田 太郎"'), true);
+  assert.equal(RESERVE_HTML.includes('placeholder="ヤマダ タロウ"'), true);
+  for (const [label, html] of [['reserve.html', RESERVE_HTML], ['mypage.html', MYPAGE_HTML]]) {
+    assert.equal(html.includes('<meta name="theme-color" content="#17140F" />'), true, `${label}: theme-color`);
+    assert.equal(html.includes('<link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />'), true, `${label}: apple-touch-icon`);
+    assert.equal(html.includes('<link rel="manifest" href="site.webmanifest" />'), true, `${label}: manifest`);
+  }
+});
+
+test('mypage.js の rebookUrl は単体・おすすめ・複数メニュー・照会menuTextを組み立て、受付停止中や一致なしは省略する', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/mypage.html' });
+  vm.runInContext(MYPAGE_SOURCE, context);
+  context.SALON.draft = false;
+  const firstCoupon = context.SALON.coupons[0];
+  const items = context.allMenuItems();
+  const single1 = items[0];
+  const single2 = items[1];
+
+  // 単体メニュー
+  assert.equal(
+    context.rebookUrl({ menus: [{ id: single1.id, name: single1.name }] }),
+    `reserve.html?menu=${encodeURIComponent(single1.id)}&rebook=1`
+  );
+  // おすすめメニュー＋単体メニューの複数選択
+  assert.equal(
+    context.rebookUrl({ menus: [{ id: firstCoupon.id, name: firstCoupon.title }, { id: single2.id, name: single2.name }] }),
+    `reserve.html?coupon=${encodeURIComponent(firstCoupon.id)}&menu=${encodeURIComponent(single2.id)}&rebook=1`
+  );
+  // 過去ID変更時もメニュー名から最新IDへ引き当て
+  assert.equal(
+    context.rebookUrl({ menus: [{ id: 'legacy-old', name: single1.name }] }),
+    `reserve.html?menu=${encodeURIComponent(single1.id)}&rebook=1`
+  );
+  // 終了メニューIDは案内用に引き継ぐ
+  assert.equal(
+    context.rebookUrl({ menus: [{ id: 'retired-99', name: '終了メニュー' }] }),
+    'reserve.html?menu=retired-99&rebook=1'
+  );
+  // 別端末照会（menuText）から一致するメニューを引き当て
+  assert.equal(
+    context.rebookUrl({ menuText: `${single1.name} ／ ${single2.name}` }),
+    `reserve.html?menu=${encodeURIComponent(single1.id)}&menu=${encodeURIComponent(single2.id)}&rebook=1`
+  );
+  // 電話予約の自由文など一致なしはボタンを出さない
+  assert.equal(context.rebookUrl({ menuText: '電話おまかせ' }), '');
+  // 過去の予約カードにボタンが出る
+  const cardHtml = context.bookingCard({
+    code: 'LM-RBK1', status: 'reserved', date: '2020-01-01', time: '10:00', endTime: '11:00',
+    staffName: 'MATTEO', nominationFee: 0, menus: [{ id: single1.id, name: single1.name }],
+    totalMinutes: 60, totalPrice: 5000, customer: { name: '山田 太郎', tel: '09000000000', request: '' }
+  });
+  assert.match(cardHtml, /前回と同じ内容で予約/);
+  assert.match(cardHtml, /data-rebook="LM-RBK1"/);
+
+  // 受付停止中（draft=true）は再予約リンクを出さない
+  context.SALON.draft = true;
+  assert.equal(context.rebookUrl({ menus: [{ id: single1.id, name: single1.name }] }), '');
+});
+
+test('reserve.js は再予約（複数メニュー・終了メニュー）の引継ぎと案内バナーを安全に描画する', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  const banner = { hidden: true, innerHTML: '', classList: { _s: new Set(), add(c) { this._s.add(c); }, remove(c) { this._s.delete(c); }, has(c) { return this._s.has(c); } } };
+  context.document.querySelector = selector => (selector === '#menu-handoff-banner' ? banner : null);
+  loadReserve(context);
+  context.SALON.reservationEndpoint = '';
+
+  const firstCoupon = context.SALON.coupons[0];
+  const single1 = context.allMenuItems()[0];
+  const single2 = context.allMenuItems()[1];
+
+  // 複数メニュー再予約
+  context.applyQueryParams(`?coupon=${encodeURIComponent(firstCoupon.id)}&menu=${encodeURIComponent(single1.id)}&menu=${encodeURIComponent(single2.id)}&rebook=1`);
+  context.renderMenuHandoffBanner();
+  assert.equal(context.state.couponId, firstCoupon.id);
+  assert.deepEqual(Array.from(context.state.menuIds), [single1.id, single2.id]);
+  assert.equal(banner.hidden, false);
+  assert.match(banner.innerHTML, /前回のメニューを引き継ぎました/);
+  assert.match(banner.innerHTML, /ほか2件/);
+  assert.match(banner.innerHTML, /data-next="2"/);
+
+  // 掲載終了メニューの再予約フォールバック
+  context.applyQueryParams('?menu=discontinued-xyz&rebook=1');
+  context.renderMenuHandoffBanner();
+  assert.equal(context.state.couponId, null);
+  assert.deepEqual(Array.from(context.state.menuIds), []);
+  assert.equal(banner.hidden, false);
+  assert.equal(banner.classList.has('is-warn'), true);
+  assert.match(banner.innerHTML, /掲載が終了しているか、内容が変更されています/);
+  assert.equal(banner.innerHTML.includes('data-next="2"'), false);
 });

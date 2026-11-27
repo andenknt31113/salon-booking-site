@@ -49,6 +49,7 @@ const AdminNotifications = (() => {
   function render() {
     const unread = [...notices.values()].filter(notice => !notice.read).length;
     $('#notification-count').textContent = `未読${unread}件`;
+    $('#booking-notifications')?.classList?.toggle('has-unread', unread > 0);
     $('#notification-read').disabled = unread === 0;
     $('#notification-list').innerHTML = notices.size ? [...notices.values()].reverse().map(notice => `
       <p><button class="btn btn-outline btn-sm" type="button" data-notification="${esc(notice.code)}">
@@ -69,6 +70,7 @@ const AdminNotifications = (() => {
     if (!health) return;
     health.hidden = !show;
     health.textContent = show ? '自動確認停止' : '';
+    $('#booking-notifications')?.classList?.toggle('has-health', !!show);
   }
 
   async function check() {

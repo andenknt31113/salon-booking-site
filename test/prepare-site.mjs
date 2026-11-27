@@ -18,7 +18,7 @@ async function fixture(run) {
   await mkdir(root);
   for (const file of ['index.html', 'gallery.html', 'menu.html', 'staff.html', 'reviews.html',
     'reserve.html', 'mypage.html', 'privacy.html', '404.html', 'admin.html', 'admin-google.html',
-    'design-a.html', 'favicon.svg', 'robots.txt', 'sitemap.xml', '.nojekyll']) {
+    'design-a.html', 'favicon.svg', 'site.webmanifest', 'robots.txt', 'sitemap.xml', '.nojekyll']) {
     await writeFile(join(root, file), '<a href="index.html">HOME</a>');
   }
   await mkdir(join(root, 'assets', 'js'), { recursive: true });
@@ -33,7 +33,7 @@ async function fixture(run) {
 test('公開ページと画像等だけを同じ内容でコピーし、資料・GASを含めない', async () => {
   await fixture(async ({ root, destination }) => {
     const result = await prepareSite({ root, destination });
-    assert.equal(result.files, 16);
+    assert.equal(result.files, 17);
     assert.equal(await readFile(join(destination, 'index.html'), 'utf8'), await readFile(join(root, 'index.html'), 'utf8'));
     assert.equal(await readFile(join(destination, 'assets', 'js', 'example.js'), 'utf8'), 'const sample = "表示用";');
     assert.equal((await readdir(destination)).includes('HANDOFF.md'), false);
@@ -93,6 +93,12 @@ test('現行サイトの全ページ・全画像を変換なしで公開用に�
     assert.ok(result.files > 16);
     assert.equal(await readFile(join(temporary, 'public', 'reserve.html'), 'utf8'), await readFile(join(ROOT, 'reserve.html'), 'utf8'));
     assert.equal((await readdir(join(temporary, 'public'))).includes('test'), false);
+    assert.equal((await readdir(join(temporary, 'public'))).includes('site.webmanifest'), true,
+      'PWA用マニフェストを公開対象に含める');
+    assert.equal((await readdir(join(temporary, 'public', 'assets'))).includes('apple-touch-icon.png'), true,
+      'ホーム画面アイコンを公開対象に含める');
+    assert.equal((await readdir(join(temporary, 'public', 'assets'))).includes('hpb-banner.jpg'), false,
+      '未使用のHPBバナー画像は公開対象から除外する');
   } finally { await rm(temporary, { recursive: true, force: true }); }
 });
 

@@ -2,38 +2,45 @@
 <html lang="ja">
 <head>
   <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#17140F" />
   <meta name="robots" content="noindex, nofollow" />
   <title>店舗の管理 | ZER01</title>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="assets/css/admin-portal.css" />
-  <script src="assets/js/data.js?v=20261002-recovery"></script>
-  <script src="assets/js/admin-data.js?v=20261123-admin-timeout"></script>
-  <script type="module" src="assets/js/admin-portal.js?v=20261123-admin-timeout"></script>
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+  <link rel="stylesheet" href="assets/css/admin-portal.css?v=20261127-admin-ux" />
+  <script src="assets/js/data.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/admin-data.js?v=20261127-admin-ux"></script>
+  <script type="module" src="assets/js/admin-portal.js?v=20261127-admin-ux"></script>
 </head>
 <body>
   <main id="login-view">
-    <p class="eyebrow">ZER01 barber/lounge</p>
-    <h1>店舗の管理</h1>
-    <p>店主と制作担当者は、それぞれ自分のGoogleアカウントでログインしてください。</p>
+    <header class="portal-brand">
+      <p class="eyebrow">ZER01 barber/lounge</p>
+      <h1>店舗の管理</h1>
+      <p class="portal-lead">店主と制作担当者は、それぞれ自分のGoogleアカウントでログインしてください。</p>
+    </header>
     <section class="panel" aria-labelledby="login-heading">
       <h2 id="login-heading">Googleでログイン</h2>
       <p id="login-status" role="status">接続を確認しています。</p>
       <p id="login-error" role="alert" hidden></p>
-      <button id="google-login" type="button" disabled>Googleでログイン</button>
-      <button id="retry-connection" type="button" hidden>接続をもう一度確認</button>
-      <button id="retry-access" type="button" hidden>台帳をもう一度読み込む</button>
+      <div class="login-actions">
+        <button id="google-login" type="button" disabled>Googleでログイン</button>
+        <button id="retry-connection" class="btn-secondary" type="button" hidden>接続をもう一度確認</button>
+        <button id="retry-access" class="btn-secondary" type="button" hidden>台帳をもう一度読み込む</button>
+      </div>
       <p class="hint">管理権限のあるアカウントだけが台帳を開けます。お客様の予約にはGoogleログインは不要です。</p>
       <p class="hint">同じタブの再読み込みではログインを引き継ぎます。共用の端末では、使い終わったら「ログアウト」してください。ブラウザの設定によっては再ログインが必要です。</p>
     </section>
-    <p><a href="index.html">お客様向けサイトへ戻る</a></p>
+    <p class="back-nav"><a class="back-link" href="index.html">← お客様向けサイトへ戻る</a></p>
   </main>
   <main id="management-view" hidden>
     <header class="workspace-bar">
       <strong>ZER01 店舗の管理</strong>
-      <div><span id="account-label"></span><button id="google-logout" type="button">ログアウト</button></div>
+      <div class="workspace-actions"><span id="account-label"></span><button id="google-logout" type="button">ログアウト</button></div>
     </header>
-    <iframe id="admin-frame" title="店舗の管理画面" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads"></iframe>
+    <iframe id="admin-frame" title="店舗の管理画面" sandbox="allow-scripts allow-same-origin allow-modals allow-downloads allow-top-navigation-to-custom-protocols allow-top-navigation-by-user-activation"></iframe>
   </main>
 </body>
 </html>

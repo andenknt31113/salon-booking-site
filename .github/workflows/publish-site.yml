@@ -7,6 +7,7 @@ on:
       - '*.html'
       - 'assets/**'
       - 'favicon.svg'
+      - 'site.webmanifest'
       - 'robots.txt'
       - 'sitemap.xml'
       - '.nojekyll'

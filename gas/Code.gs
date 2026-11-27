@@ -75,14 +75,15 @@ function verifyGoogleAdmin_(token) {
     }
     throw userFacingError_('Googleログインを確認できません。もう一度ログインしてください。');
   }
+  const CLOCK_SKEW_SECONDS = 60;
   const now = Math.floor(Date.now() / 1000);
   const validSince = Number(account.validSince);
   if (claims.aud !== config.projectId || claims.iss !== 'https://securetoken.google.com/' + config.projectId
       || claims.sub !== account.localId || claims.email_verified !== true
       || claims.firebase?.sign_in_provider !== 'google.com'
       || !Number.isSafeInteger(claims.exp) || claims.exp <= now
-      || !Number.isSafeInteger(claims.iat) || claims.iat > now
-      || !Number.isSafeInteger(claims.auth_time) || claims.auth_time > now
+      || !Number.isSafeInteger(claims.iat) || claims.iat > now + CLOCK_SKEW_SECONDS
+      || !Number.isSafeInteger(claims.auth_time) || claims.auth_time > now + CLOCK_SKEW_SECONDS
       || !Number.isSafeInteger(validSince) || claims.auth_time < validSince
       || account.emailVerified !== true || account.disabled === true
       || !allowed.includes(account.localId)) {
@@ -1069,6 +1070,10 @@ function doReserve_(sheet, d, verifyCatalog, reservationSnapshot) {
   return { ok: true, code: d.code, calendarWarning: calendarWarning };
 }
 
+function mailSubjectSafe_(value, alt, limit) {
+  return or_(value, alt, limit).replace(/[\r\n]+/g, ' ').replace(/\s{2,}/g, ' ').trim() || (alt || '');
+}
+
 function sendReservationEmails_(d, c, menuText, calendarWarning, settings) {
   /* 金額が決まっていない予約（デザインカラー等）は「0円」と書かない。
      店舗が無料と受け取ってしまうため。 */
@@ -1076,12 +1081,16 @@ function sendReservationEmails_(d, c, menuText, calendarWarning, settings) {
   const priceLine = d.totalLabel && !Number(d.totalPrice)
     ? d.totalLabel
     : `${Number(d.totalPrice || 0).toLocaleString('ja-JP')}円${priceVaries ? '〜' : ''}（税込）`;
+  const dateText = normalizeDate_(d.date) || or_(d.date);
+  const timeText = normalizeTime_(d.time) || or_(d.time);
+  const endTimeText = normalizeTime_(d.endTime) || or_(d.endTime);
+  const safeName = mailSubjectSafe_(c.name, 'お客様', LIMITS.name);
 
   const shopMailStatus = notify_(
-    `【新規予約】${d.date} ${d.time} ${or_(c.name, 'お客様')}様`,
+    `【新規予約】${dateText} ${timeText} ${safeName}様`,
     [
       `予約番号：${d.code}`,
-      `来店日時：${d.date} ${d.time}〜${d.endTime}（約${d.totalMinutes}分）`,
+      `来店日時：${dateText} ${timeText}〜${endTimeText}（約${d.totalMinutes}分）`,
       `メニュー：${menuText}`,
       `担当　　：${or_(d.staffName)}`,
       '',
@@ -1096,7 +1105,7 @@ function sendReservationEmails_(d, c, menuText, calendarWarning, settings) {
 
   notifyLine_([
     '【新規予約】',
-    `${d.date} ${d.time}〜${d.endTime}`,
+    `${dateText} ${timeText}〜${endTimeText}`,
     `${or_(c.name, 'お客様')} 様（${or_(c.visit)}）`,
     menuText,
     priceLine,
@@ -1106,7 +1115,7 @@ function sendReservationEmails_(d, c, menuText, calendarWarning, settings) {
   ].filter(Boolean).join('\n'));
 
   const lineUrl = lineAddUrl_(settings);
-  const customerMailStatus = mailCustomer_(c.email, `ご予約を承りました（${d.date} ${d.time}）`, [
+  const customerMailStatus = mailCustomer_(c.email, `ご予約を承りました（${dateText} ${timeText}）`, [
     `${or_(c.name, 'お客様')} 様`,
     '',
     `この度は${SALON_NAME}へのご予約をありがとうございます。`,
@@ -1114,7 +1123,7 @@ function sendReservationEmails_(d, c, menuText, calendarWarning, settings) {
     '',
     '───────────────',
     `ご予約番号：${d.code}`,
-    `ご来店日時：${d.date} ${d.time}〜${d.endTime}`,
+    `ご来店日時：${dateText} ${timeText}〜${endTimeText}`,
     `メニュー　：${menuText}`,
     `ご担当　　：${or_(d.staffName)}`,
     `合計金額　：${priceLine}`,
@@ -2000,7 +2009,7 @@ function sendChangeEmails_(code, name, email, menuText, oldDate, oldTime, newDat
   ].filter(Boolean).join('\n'));
 
   const shopMailStatus = notify_(
-    `【日時変更】${newDate} ${newTime} ${name}様`,
+    `【日時変更】${newDate} ${newTime} ${mailSubjectSafe_(name, 'お客様', LIMITS.name)}様`,
     [
       `予約番号：${code}`,
       `変更前　：${oldDate} ${oldTime}〜`,
@@ -2345,7 +2354,7 @@ function sendCancelEmails_(code, name, email, date, time, calendarWarning, setti
   ].filter(Boolean).join('\n'));
 
   const shopMailStatus = notify_(
-    `【キャンセル】${date} ${time} ${name}様`,
+    `【キャンセル】${date} ${time} ${mailSubjectSafe_(name, 'お客様', LIMITS.name)}様`,
     [
       `予約番号：${code}`,
       `来店日時：${date} ${time}〜`,
@@ -4443,7 +4452,8 @@ function sendReminders() {
         `メニュー　：${values[col('メニュー')]}`,
         `ご担当　　：${values[col('担当')]}`,
         '',
-        'ご都合が変わられた場合は、お手数ですがご連絡ください。',
+        'ご都合が変わられた場合は、予約確認ページまたは店舗へのご連絡にてお知らせください。',
+        `ご予約の確認・変更・キャンセル：${reservationPageUrl_(values[col('予約番号')])}`,
         '',
         `${SALON_NAME}`,
         salonSignature_()
@@ -4475,7 +4485,7 @@ function testReserve() {
       createdAt: new Date().toISOString(),
       date: sampleDate, time: '11:00', endTime: '12:10', totalMinutes: 70,
       menus: [{ name: "【清潔感と品が続く】men's骨格補正カット＋眉カット" }],
-      staffId: 'st01', staffName: 'MATTEO', nominationFee: 0, totalPrice: 6900,
+      staffId: SALON_STAFF_ID, staffName: SALON_STAFF_NAME, nominationFee: 0, totalPrice: 6900,
       customer: {
         name: 'テスト 太郎', kana: 'テスト タロウ',
         tel: '09000000000', email: 'test@example.com',

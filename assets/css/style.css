@@ -16,6 +16,7 @@
   --ink: #17140F;         /* ロゴの黒 */
   --text: #17140F;
   --text-2: #4B443A;
+  --ink-3: #5E564B;
   --muted: #857C6D;
   --accent: #7B2B22;      /* オックスブラッド：理容店の伝統色 */
   --accent-hi: #9A382D;
@@ -244,6 +245,9 @@ table { border-collapse: collapse; width: 100%; }
 }
 .btn-primary { background: var(--ink); color: var(--on-ink); }
 .btn-primary:hover { background: var(--accent); }
+.btn-dark { background: var(--ink); color: #FAF8F3; border-color: var(--ink); min-height: 44px; }
+.btn-dark:hover { background: var(--accent); border-color: var(--accent); color: #FAF8F3; }
+.btn-dark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn-outline { border-color: var(--accent); color: var(--accent); background: transparent; }
 .btn-outline:hover { background: var(--accent-soft); }
 .btn-ghost { border-color: var(--line); color: var(--text-2); background: transparent; }
@@ -1347,10 +1351,55 @@ body[data-page="mypage"] .breadcrumb a { color: var(--text-2); }
 /* 空き状況を取りにいっているあいだの表示。
    届く前の表は、この端末の記録だけで描いた古いものです */
 .cal-status {
-  font-size: 13px; color: var(--accent); margin-bottom: 10px;
-  padding-left: 10px; border-left: 3px solid var(--accent-dim);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px;
+  font-size: 13px; color: var(--accent); margin-bottom: 12px;
+  padding: 10px 12px; border: 1px solid var(--accent-dim); border-left: 3px solid var(--accent);
+  background: var(--accent-soft); border-radius: var(--radius);
 }
 .cal-status[hidden] { display: none; }
+.cal-status .btn { min-height: 44px; }
+
+/* STEP1: スタイル・メニュー引継ぎバナーと区分ジャンプ */
+.handoff-banner {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px 16px;
+  padding: 14px 16px; margin-bottom: 16px;
+  background: var(--panel); border: 1px solid var(--accent-dim); border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+.handoff-banner.is-style {
+  border-color: var(--line); border-left-color: var(--ok);
+  background: var(--panel); font-size: 13px; color: var(--text-2);
+}
+.handoff-banner.is-warn {
+  border-color: var(--accent-dim); border-left-color: var(--warn);
+  background: var(--panel);
+}
+.handoff-banner.is-style strong { color: var(--text); }
+.handoff-banner-body { flex: 1 1 200px; min-width: 0; }
+.handoff-kicker {
+  display: block; font-size: 11px; font-weight: 700; letter-spacing: .12em;
+  color: var(--accent); margin-bottom: 3px;
+}
+.handoff-title { display: block; font-size: 14px; font-weight: 700; color: var(--text); line-height: 1.5; }
+.handoff-meta { display: block; font-size: 12.5px; color: var(--ink-3); margin-top: 3px; }
+.handoff-note { display: block; font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.65; }
+.handoff-banner .btn { flex: 0 0 auto; min-height: 44px; }
+.booking-actions .btn { min-height: 44px; }
+
+.step1-jump {
+  display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px;
+}
+.step1-jump a {
+  display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px;
+  border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
+  font-size: 12.5px; font-weight: 700; color: var(--text-2); transition: .15s;
+}
+.step1-jump a:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.reserve-group-head {
+  font-size: 14px; margin: 26px 0 10px; padding-left: 10px;
+  border-left: 3px solid var(--accent); scroll-margin-top: 130px;
+}
+.reserve-group-head:first-of-type { margin-top: 0; }
 
 /* 送信中であることを、ボタンの文字以外にも出す */
 .sending-note {
@@ -1360,27 +1409,81 @@ body[data-page="mypage"] .breadcrumb a { color: var(--text-2); }
 }
 .sending-note[hidden] { display: none; }
 
-/* 完了画面。番号を控えるためのボタンと、そのあとの案内 */
+/* 完了画面。予約チケット（番号・内容・カレンダー登録）と来店・変更案内を分けて整理 */
+.done-ticket {
+  max-width: 520px; margin: 22px auto 0; padding: 22px 20px;
+  background: var(--ground); border: 1px solid var(--line); border-top: 3px solid var(--ink);
+  border-radius: var(--radius); text-align: left;
+}
+.done-ticket-head {
+  text-align: center; padding-bottom: 16px; margin-bottom: 14px;
+  border-bottom: 1px dashed var(--line);
+}
+.done-ticket-label {
+  display: block; font-size: 11px; font-weight: 700; letter-spacing: .16em; color: var(--ink-3);
+}
+.done-ticket .done-code { margin-top: 8px; }
 .done-code-actions {
   display: flex; align-items: center; justify-content: center;
-  flex-wrap: wrap; gap: 10px 14px; margin-top: 14px;
+  flex-wrap: wrap; gap: 10px 14px; margin-top: 12px;
 }
+.done-code-actions .btn { min-height: 44px; }
 .copy-done { font-size: 12.5px; color: var(--ok); font-weight: 700; }
 .copy-done[hidden] { display: none; }
+.done-ticket .confirm-table th { background: transparent; color: var(--ink-3); }
+.done-ticket-actions { margin-top: 18px; text-align: center; }
+.done-ticket-actions .btn { min-height: 44px; }
+.done-cal-note { font-size: 12px; color: var(--ink-3); margin-top: 8px; }
+
+.done-guide {
+  max-width: 520px; margin: 20px auto 0; padding: 18px 20px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
+  text-align: left;
+}
+.done-guide-title {
+  font-size: 13.5px; font-weight: 700; letter-spacing: .06em; color: var(--text);
+  padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid var(--line-2);
+}
 .done-follow {
-  max-width: 520px; margin: 24px auto 0; text-align: left;
+  max-width: 520px; margin: 0 auto; text-align: left;
   font-size: 13.5px; line-height: 1.85; color: var(--text-2);
 }
 .done-follow span { display: block; }
 .done-follow span + span { margin-top: 10px; }
 .done-follow b { color: var(--text); }
+.done-follow a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
+.done-access-link {
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line-2); font-size: 13px;
+}
+.done-access-link a {
+  display: inline-flex; align-items: center; min-height: 44px;
+  color: var(--accent); font-weight: 700; text-decoration: underline; text-underline-offset: 4px;
+}
+.done-actions {
+  display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-top: 24px;
+}
+.done-actions .btn { min-height: 44px; }
+
+/* 予約確認ページ：照会フォームが先頭のときは重複する見出し内アンカーを視覚的に隠す（キーボード移動時は表示） */
+body.lookup-first .page-head .reservation-lookup-link {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  min-height: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+body.lookup-first .page-head .reservation-lookup-link:focus,
+body.lookup-first .page-head .reservation-lookup-link:focus-visible {
+  position: static; width: auto; height: auto; margin: 12px 0 0;
+  min-height: 44px; overflow: visible; clip: auto; white-space: normal;
+}
+#deadline-note b { white-space: nowrap; }
 
 /* 予約ページの STEP 表示は、10px では読めませんでした。
    5つ並べる都合で大きくはできないので、折り返して高さを使います */
 @media (max-width: 640px) {
   .step { font-size: 11.5px; padding: 9px 3px; line-height: 1.45; }
   .step b { font-size: 9.5px; }
-  .done-box { padding: 40px 18px; }
+  .done-box { padding: 36px 16px; }
+  .done-ticket, .done-guide { padding: 18px 14px; }
+  .handoff-banner .btn { width: 100%; }
 }
 
 /* ===== 閲覧ページ：使いやすさの手直し ===== */

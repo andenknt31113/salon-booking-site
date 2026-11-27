@@ -9,9 +9,14 @@
 
    写真は意匠の上に重ねる。ファイルが無ければ img が取り除かれ、
    下のストライプがそのまま見えるので、置くだけで切り替わります。 */
+function safeHue(value) {
+  const hue = Number(value);
+  return Number.isFinite(hue) ? hue : 0;
+}
+
 function photoOrPlaceholder(item, label, cls, alt) {
   return `
-    <div class="${cls} ph" style="--ph-hue:${item.hue};">
+    <div class="${cls} ph" style="--ph-hue:${safeHue(item.hue)};">
       <span class="ph-stripes" aria-hidden="true"></span>
       ${label ? `<span class="ph-label">${esc(label)}</span>` : ''}
       ${item.image ? `<img class="ph-photo" src="${esc(item.image)}" alt="${esc(alt)}" loading="lazy" />` : ''}
@@ -88,7 +93,7 @@ function staffCard(s, { preview = false } = {}) {
 
   return `
     <article class="staff-card${solo}">
-      <div class="avatar ph" style="--ph-hue:${s.hue};">
+      <div class="avatar ph" style="--ph-hue:${safeHue(s.hue)};">
         <span class="ph-stripes" aria-hidden="true"></span>
         ${s.image ? `<img class="ph-photo" src="${esc(s.image)}" alt="${esc(s.name)}" loading="lazy" />` : ''}
       </div>
@@ -258,9 +263,56 @@ function reviewEmptyHtml({ formHere = false } = {}) {
    1つの文字列にすると「茨城県龍ケ崎市｜メンズカ／ット/縮毛矯正…」のように
    語の途中で折れます（日本語はどこでも折り返せるため）。 */
 function heroTaglineParts() {
-  const spec = (String(SALON.fullName || '').match(/「([^」]+)」/) || [])[1] || '';
+  const rawSpec = (String(SALON.fullName || '').match(/「([^」]+)」/) || [])[1] || '';
+  const spec = rawSpec.replace(/\s*\/\s*/g, ' / ').trim();
   const area = (String(SALON.address || '').match(/^.*?[市区町村]/) || [])[0] || '';
   return [area, spec].filter(Boolean);
+}
+
+function homeFactsHtml() {
+  const b = SALON.business || {};
+  const closedShort = Array.isArray(b.closedWeekdays) && b.closedWeekdays.length
+    ? b.closedWeekdays.map(d => WEEKDAY_JA[d]).join('・') + '曜定休'
+    : /不定休/.test(String(b.closedNote || '')) ? '不定休' : '年中無休';
+  const hoursValue = b.openTime && b.closeTime ? `${b.openTime}–${b.closeTime}` : '';
+  const hoursSub = [b.lastOrder ? `最終受付 ${b.lastOrder}` : '', closedShort].filter(Boolean).join('・');
+
+  const isReservedOnly = Array.isArray(SALON.features) && SALON.features.includes('完全予約制');
+  const styleValue = isReservedOnly ? '完全予約制' : '予約優先';
+  const styleSub = SALON.staff && SALON.staff.length === 1
+    ? '1名専任・マンツーマン'
+    : SALON.staff && SALON.staff.length > 1 ? `スタイリスト${SALON.staff.length}名` : '';
+
+  const accessFirst = String(SALON.access || '').split(/[。・]/)[0].trim().replace(/より/, ' ');
+  const parkingRaw = String(SALON.parking || '').trim();
+  const parkCount = parkingRaw.match(/(\d+)\s*台/)?.[1];
+  const parkingSub = parkCount
+    ? `${/目の前/.test(parkingRaw) ? '店舗前 ' : ''}駐車場${parkCount}台`
+    : parkingRaw;
+
+  const cutPrices = [
+    ...(SALON.coupons || []).filter(c => Number(c.price) > 0 && Array.isArray(c.tags) && c.tags.includes('カット')).map(c => Number(c.price)),
+    ...(SALON.menuCategories || []).filter(cat => /カット/.test(String(cat.name || '')))
+      .flatMap(cat => (cat.items || []).filter(m => Number(m.price) > 0 && !/メンテナンス/.test(String(m.name || ''))).map(m => Number(m.price)))
+  ];
+  const minCut = cutPrices.length ? Math.min(...cutPrices) : null;
+  const noFee = SALON.staff && SALON.staff.length === 1 && !(SALON.staff[0].nominationFee > 0);
+  const priceValue = minCut ? `${yen(minCut)}〜` : '';
+  const priceSub = noFee ? '税込・指名料なし' : '全メニュー税込';
+
+  const items = [
+    { en: 'HOURS', ja: '営業時間', value: hoursValue, sub: hoursSub },
+    { en: 'STYLE', ja: '施術体制', value: styleValue, sub: styleSub },
+    { en: 'ACCESS', ja: 'アクセス', value: accessFirst, sub: parkingSub },
+    { en: 'CUT', ja: 'カット目安', value: priceValue, sub: priceSub }
+  ].filter(item => item.value);
+
+  if (!items.length) return '';
+  return `<dl class="facts-strip">${items.map(item => `
+      <div class="fact-item">
+        <dt><span class="fact-en" lang="en">${esc(item.en)}</span><span>${esc(item.ja)}</span></dt>
+        <dd><strong>${esc(item.value)}</strong>${item.sub ? `<span>${esc(item.sub)}</span>` : ''}</dd>
+      </div>`).join('')}</dl>`;
 }
 
 /* 「ご担当」の案内。在籍人数で書き分けます。
@@ -458,6 +510,7 @@ function initHome() {
     tagline.hidden = !parts.length;
   }
   setHtml($('#hero-catch'), homeCatchHtml());
+  setHtml($('#home-facts'), homeFactsHtml());
   $('#hero-desc').textContent = SALON.description;
 
 
@@ -619,79 +672,7 @@ function initGalleryPage() {
   }));
 }
 
-/* ---------- 口コミの投稿 ---------- */
-function initReviewForm() {
-  const form = $('#review-form');
-  if (!form) return;
-
-  // 受信先が無いあいだは投稿できないので、その旨だけ出す
-  if (!SALON.reservationEndpoint) {
-    $('#review-gate').innerHTML =
-      '<b>ご案内</b><span>ご感想の投稿は、オンライン受付の準備が整い次第ご利用いただけます。</span>';
-    form.hidden = true;
-    return;
-  }
-
-  // 予約確認ページから来た場合は予約番号を入れておく（電話番号は入れません）
-  try {
-    const code = sessionStorage.getItem('salon.reviewCode');
-    if (code) {
-      $('#rv-code').value = code;
-      sessionStorage.removeItem('salon.reviewCode');
-      $('#write').scrollIntoView({ behavior: 'smooth' });
-    }
-  } catch (e) { /* noop */ }
-
-  const err = $('#rv-error');
-  bindOnce('review-submit', () => $('#rv-submit').addEventListener('click', async () => {
-    const btn = $('#rv-submit');
-    const payload = {
-      code: $('#rv-code').value.trim(),
-      tel: $('#rv-tel').value.trim(),
-      score: Number(($('input[name="score"]:checked') || {}).value || 5),
-      nickname: $('#rv-nickname').value.trim(),
-      age: $('#rv-age').value,
-      title: $('#rv-title').value.trim(),
-      body: $('#rv-body').value.trim()
-    };
-    err.style.display = 'none';
-
-    if (!payload.code || !payload.tel) {
-      err.textContent = 'ご予約番号とお電話番号をご入力ください。';
-      err.style.display = 'block';
-      return;
-    }
-    if (!payload.body) {
-      err.textContent = 'ご感想をご入力ください。';
-      err.style.display = 'block';
-      return;
-    }
-
-    btn.disabled = true;
-    btn.textContent = '送信中…';
-    let res;
-    try {
-      res = await sendReview(payload);
-    } catch (e) {
-      res = { ok: false, error: '通信に失敗しました。時間をおいてお試しください。' };
-    } finally {
-      btn.disabled = false;
-      btn.textContent = 'ご感想を送る';
-    }
-
-    if (!res.ok) {
-      err.textContent = res.error || '送信できませんでした。';
-      err.style.display = 'block';
-      return;
-    }
-    form.hidden = true;
-    $('#review-gate').hidden = true;
-    $('#review-thanks').hidden = false;
-    renderGoogleReviewLink();
-    $('#review-thanks').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }));
-}
-
+/* ---------- Google口コミ案内 ---------- */
 function googleReviewViewUrl() {
   const query = encodeURIComponent([SALON.name, SALON.nameSub, SALON.address].filter(Boolean).join(' '));
   return 'https://www.google.com/maps/search/?api=1&query=' + query;

@@ -102,18 +102,46 @@ export async function planStoreMetaSync(root = ROOT) {
       (_m, a, oldTitle, c) => `${a}${replaceBrandInTitle(oldTitle, prevSiteName, safeBrand, isIndex)}${c}`,
       `${page} og:title`
     );
+    if (isIndex) {
+      if (salon.mapEmbedUrl) {
+        next = replaceExactlyOne(
+          next,
+          /(<iframe\s+src=")([^"]+)("\s+title="[^"]*Googleマップ")/,
+          (_m, a, _old, c) => `${a}${escapeHtmlAttr(salon.mapEmbedUrl)}${c}`,
+          `${page} map iframe src`
+        );
+      }
+      next = replaceExactlyOne(
+        next,
+        /(<iframe\s+src="[^"]+"\s+title=")([^"]*Googleマップ)(")/,
+        (_m, a, _old, c) => `${a}${escapeHtmlAttr(`${shortName}の場所を示すGoogleマップ`)}${c}`,
+        `${page} map iframe title`
+      );
+    }
     files.push({ name: page, previous, next, changed: previous !== next });
   }
 
-  // 3. admin-google.html の title
+  // 3. admin-google.html の title・eyebrow・workspace-bar 店名
   {
     const page = 'admin-google.html';
     const previous = await readFile(resolve(root, page), 'utf8');
-    const next = replaceExactlyOne(
+    let next = replaceExactlyOne(
       previous,
       /(<title>店舗の管理\s*\|\s*)([^<]+)(<\/title>)/,
       (_m, a, _old, c) => `${a}${escapeHtmlAttr(shortName)}${c}`,
       `${page} title`
+    );
+    next = replaceExactlyOne(
+      next,
+      /(<p\s+class="eyebrow">)([^<]+)(<\/p>)/,
+      (_m, a, _old, c) => `${a}${safeBrand}${c}`,
+      `${page} eyebrow`
+    );
+    next = replaceExactlyOne(
+      next,
+      /(<header\s+class="workspace-bar">\s*<strong>)([^<]+?)(\s+店舗の管理<\/strong>)/,
+      (_m, a, _old, c) => `${a}${escapeHtmlAttr(shortName)}${c}`,
+      `${page} workspace-bar title`
     );
     files.push({ name: page, previous, next, changed: previous !== next });
   }

@@ -3,18 +3,20 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#F1ECE0" />
+  <meta name="theme-color" content="#f5f2eb" />
   <meta name="robots" content="noindex, nofollow" />
   <title>管理ページ</title>
   <script>
-    if (location.protocol === 'https:' && window.top === window) {
+    if ((location.protocol === 'https:' || location.protocol === 'http:')
+        && !/^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(location.hostname)
+        && window.top === window) {
       location.replace(new URL('admin-google.html', location.href));
     }
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="assets/css/style.css?v=20261005-change-receipt" />
-  <link rel="stylesheet" href="assets/css/admin-design.css?v=20260929-flow" />
-  <script src="assets/js/admin-design.js"></script>
+  <link rel="stylesheet" href="assets/css/style.css?v=20261127-admin-ux" />
+  <link rel="stylesheet" href="assets/css/admin-design.css?v=20261127-admin-ux" />
+  <script src="assets/js/admin-design.js?v=20261127-admin-ux"></script>
 </head>
 <body data-page="admin">
   <div id="site-header"></div>
@@ -175,10 +177,16 @@
                    （「９０」「４５００」）が入らず空欄になります。所要は既定の60分、
                    金額は0円として黙って登録され、90分の施術に60分しか枠を押さえられません。
                    文字として受け取り、admin.js で半角に直します。 -->
-              <label class="form-field" style="margin:0;">
-                <span>所要（分）</span>
+              <div class="form-field" style="margin:0;">
+                <label for="ab-minutes">所要（分）</label>
                 <input class="input" type="text" id="ab-minutes" value="60" inputmode="numeric" />
-              </label>
+                <div class="duration-chips" role="group" aria-label="よく使う所要時間">
+                  <button type="button" class="duration-chip" data-ab-minutes="30">30分</button>
+                  <button type="button" class="duration-chip is-active" data-ab-minutes="60">60分</button>
+                  <button type="button" class="duration-chip" data-ab-minutes="90">90分</button>
+                  <button type="button" class="duration-chip" data-ab-minutes="120">120分</button>
+                </div>
+              </div>
               <label class="form-field" style="margin:0;">
                 <span>金額（任意）</span>
                 <input class="input" type="text" id="ab-price" inputmode="numeric" placeholder="0" />
@@ -409,12 +417,12 @@
 
   <div id="site-footer"></div>
 
-  <script src="assets/js/data.js?v=20261002-recovery"></script>
-<script src="assets/js/common.js?v=20261006-read-deadline"></script>
-  <script src="assets/js/admin-data.js?v=20261123-admin-timeout"></script>
-  <script src="assets/js/admin.js?v=20261123-admin-timeout"></script>
-  <script src="assets/js/admin-publication.js?v=20261123-admin-timeout"></script>
-  <script src="assets/js/admin-notifications.js?v=20261006-notice-response"></script>
-  <script src="assets/js/admin-google-bridge.js"></script>
+  <script src="assets/js/data.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/common.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/admin-data.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/admin.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/admin-publication.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/admin-notifications.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/admin-google-bridge.js?v=20261127-admin-ux"></script>
 </body>
 </html>

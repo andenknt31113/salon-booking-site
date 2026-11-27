@@ -69,7 +69,7 @@ const TOKEN_KEY = 'salon.adminToken.v1';
    開始・終了が空なら終日、入っていればその帯だけ止まります。 */
 const CLOSED_COLS = ['休業日', '開始', '終了', 'メモ'];
 const MENU_COLS = ['区分', 'メニュー名', '価格', '所要(分)', '説明', '画像', '表示'];
-const COUPON_COLS = ['メニュー名', '価格', '通常価格', '所要(分)', '説明', '条件', '対象', '画像', '表示'];
+const COUPON_COLS = ['メニュー名', '価格', '通常価格', '所要(分)', '説明', '条件', '対象', 'タグ', '画像', '表示'];
 const STYLE_COLS = ['タイトル', '分類', 'タグ', '説明', '画像', '表示'];
 /* 「店舗情報」タブに並べる項目。
 
@@ -824,7 +824,13 @@ function mailStatusHtml(r) {
   if (!shop && !customer) return '';
   const needsAttention = mailNeedsAttention(r);
   const queued = /配送待ち|配送処理中/.test(shop + customer);
-  return `<p data-mail-status="${esc(r.code)}" class="${needsAttention ? 'booking-request' : 'booking-detail'}">メール送信処理：店舗 ${esc(shop || '記録なし')}／お客様 ${esc(customer || '記録なし')}<br><small>${queued ? '予約は保存済みです。メールは別の処理で配送します。' : '送信処理の結果です。'}受信箱への到着は確認していません。</small></p>`;
+  if (needsAttention) {
+    return `<p data-mail-status="${esc(r.code)}" class="booking-request">メール送信処理：店舗 ${esc(shop || '記録なし')}／お客様 ${esc(customer || '記録なし')}<br><small>送信処理の結果です。受信箱への到着は確認していません。</small></p>`;
+  }
+  if (queued) {
+    return `<p data-mail-status="${esc(r.code)}" class="booking-detail booking-mail-queued">メール送信処理：店舗 ${esc(shop || '記録なし')}／お客様 ${esc(customer || '記録なし')}<br><small>予約は保存済みです。メールは別の処理で配送します。受信箱への到着は確認していません。</small></p>`;
+  }
+  return `<p data-mail-status="${esc(r.code)}" class="booking-mail-meta">メール：店舗 ${esc(shop || '記録なし')}／お客様 ${esc(customer || '記録なし')}（受信箱への到着は確認していません）</p>`;
 }
 
 const MAIL_STATUS_MAX_LENGTH = 200;
@@ -862,6 +868,7 @@ function reservationCard(r) {
   /* 電話で受けた予約は、番号を控えていないことがあります。
      そのまま空のリンクを出すと、押しても何も起きない場所ができます。 */
   const tel = telKey(r.tel);
+  const prior = tel ? latestPriorNote(r, tel) : null;
   /* 予約番号を目印に持たせます。カレンダーのマスを押したとき、
      このカードまで画面を送るために使います。 */
   return `
@@ -872,22 +879,75 @@ function reservationCard(r) {
         <span class="booking-code">${esc(r.code)}</span>
       </div>
       <p class="booking-name">${esc(r.name)} 様<small>${esc(r.visit || '—')}</small></p>
-      <p class="booking-detail">${esc(r.menu)}／${esc(r.staffName)}</p>
-      <p class="booking-detail">${yen(r.price)}／${tel
+      <p class="booking-detail">${esc(r.menu)}／${esc(r.staffName)}・<strong>${yen(r.price)}</strong></p>
+      <p class="booking-detail">${tel
         ? `<a href="tel:${tel}" style="text-decoration:underline">${esc(r.tel)}</a>`
         : '電話番号の控えなし'}
       </p>
       ${r.request ? `<p class="booking-request">ご要望：${esc(r.request)}</p>` : ''}
+      ${prior ? `<p class="booking-prior-note"><span class="booking-prior-note-label">前回の申し送り（${esc(formatDateJa(prior.date, { short: true }))}）</span>${esc(prior.note)}</p>` : ''}
       ${mailStatusHtml(r)}
       ${/* キャンセルされた回にも書けるようにしています。
             「来られなかった理由」も、次にお会いするときに知りたいことだからです。 */''}
       ${noteEditorHtml(r)}
-      ${off ? '' : `<div class="booking-actions" style="margin-top:12px;">
-        ${adminData?.capabilities?.adminChange === true && r.date >= toKey(new Date())
+      ${!off || tel ? `<div class="booking-actions" style="margin-top:10px;">
+        ${!off && adminData?.capabilities?.adminChange === true && r.date >= toKey(new Date())
           ? `<button class="btn btn-ghost btn-sm" type="button" data-admin-change="${esc(r.code)}">日時を変更</button>` : ''}
-        <button class="btn btn-ghost btn-sm" type="button" data-admin-cancel="${esc(r.code)}">キャンセルにする</button>
-      </div>`}
+        ${!off ? `<button class="btn btn-ghost btn-sm" type="button" data-admin-cancel="${esc(r.code)}">キャンセルにする</button>` : ''}
+        ${tel ? `<button class="btn btn-outline btn-sm" type="button" data-open-customer="${esc(tel)}">前回メモ・履歴</button>` : ''}
+      </div>` : ''}
     </article>`;
+}
+
+function latestPriorNote(reservation, tel) {
+  const currentKey = String(reservation.date || '') + ' ' + String(reservation.time || '');
+  let best = null;
+  let bestKey = '';
+  for (const row of adminData?.reservations || []) {
+    if (!row || row.code === reservation.code || row.detailsPending === true) continue;
+    if (telKey(row.tel) !== tel) continue;
+    const note = String(row.note || '').trim();
+    if (!note) continue;
+    const key = String(row.date || '') + ' ' + String(row.time || '');
+    if (key < currentKey && (!best || key > bestKey)) {
+      best = row;
+      bestKey = key;
+    }
+  }
+  return best;
+}
+
+function openCustomerByTel(tel) {
+  if (!tel) return;
+  if (hasUnsavedReservationNotes() || activeChange) {
+    alert('編集中のメモまたは日時変更を保存・閉じてから、お客様の履歴を開いてください。');
+    return;
+  }
+  const search = $('#customer-search');
+  if (search && search.value) search.value = '';
+  const sort = ($('#customer-sort') || {}).value || 'recent';
+  const now = new Date();
+  const customers = buildCustomers();
+  const summaries = new Map(sort === 'name' ? [] : customers.map(customer =>
+    [customer, customerSchedule(customer.visits, now, true)]));
+  customers.sort((first, second) => sort === 'visits' ? summaries.get(second).pastCount - summaries.get(first).pastCount
+    : sort === 'name' ? String(first.name).localeCompare(String(second.name), 'ja')
+      : String(summaries.get(second).previousDate).localeCompare(String(summaries.get(first).previousDate)));
+  const index = customers.findIndex(customer => telKey(customer.tel) === tel);
+  if (index < 0) return;
+  customerPage = Math.floor(index / CUSTOMER_PAGE_SIZE);
+  $('#admin-tabs [data-pane="customers"]').click();
+  renderCustomers();
+  const record = $$('.customer-record').find(row => row.dataset.customerTel === tel);
+  if (!record) return;
+  const selectedCustomer = customers[index];
+  $$('.customer-record[open]').forEach(closeCustomerProfile);
+  record.querySelector('.customer-profile').innerHTML = customerProfileHtml(selectedCustomer);
+  record.open = true;
+  if (hasPendingReservationDetails(selectedCustomer.visits)) loadCustomerDetails(tel);
+  const summary = record.querySelector('[data-customer-history]');
+  summary?.focus({ preventScroll: true });
+  summary?.scrollIntoView({ block: 'start' });
 }
 
 function openAdminChange(button) {
@@ -1414,24 +1474,47 @@ function focusBooking(code) {
    ここが無いと、電話で受けた分が台帳に無いまま残り、
    同じ時間にネット予約が入ります。 */
 function phoneTimeOptions() {
-  const options = ['<option value="">開始時刻を選択</option>'];
+  const b = (typeof SALON !== 'undefined' && SALON.business) || {};
+  const open = typeof settingTime === 'function' ? settingTime('営業開始', b.openTime || '09:00') : (b.openTime || '09:00');
+  const close = typeof settingTime === 'function' ? settingTime('営業終了', b.closeTime || '22:00') : (b.closeTime || '22:00');
+  const openMin = toMinutes(open);
+  const closeMin = toMinutes(close);
+  const inHours = [];
+  const outHours = [];
   for (let minutes = 0; minutes < MINUTES_PER_DAY; minutes += PHONE_TIME_STEP_MINUTES) {
     const time = toHHMM(minutes);
-    options.push(`<option value="${time}">${time}</option>`);
+    const option = `<option value="${time}">${time}</option>`;
+    if (minutes >= openMin && minutes <= closeMin) inHours.push(option);
+    else outHours.push(option);
   }
-  return options.join('');
+  return '<option value="">開始時刻を選択</option>'
+    + (inHours.length ? `<optgroup label="営業時間内（${esc(open)}〜${esc(close)}）">${inHours.join('')}</optgroup>` : '')
+    + (outHours.length ? `<optgroup label="営業時間外">${outHours.join('')}</optgroup>` : '');
+}
+
+function syncDurationChips() {
+  const current = String($('#ab-minutes')?.value || '').trim();
+  $$('[data-ab-minutes]').forEach(button => {
+    button.classList.toggle('is-active', button.dataset.abMinutes === current);
+  });
 }
 
 function toggleAddBooking(open) {
   if (phoneSubmitting) return;
-  if (!open) phonePresetGeneration += 1;
-  if (open && $('#ab-time').options.length === 1) $('#ab-time').innerHTML = phoneTimeOptions();
+  if (!open) {
+    phonePresetGeneration += 1;
+    phonePriceNeedsInput = false;
+  }
+  if (open && ($('#ab-time').options.length === 1 || !$('#ab-time').value)) {
+    $('#ab-time').innerHTML = phoneTimeOptions();
+  }
   $('#add-booking-form').hidden = !open;
   $('#ab-error').style.display = 'none';
   // 前に入れたぶんの結果が残っていると、今入れた結果と読み違えます
   if (open) $('#add-result').hidden = true;
   if (open) {
     loadPhonePresets();
+    syncDurationChips();
     $('#ab-recovery').textContent = phoneRequestId ? '前の電話受付を確認中です。同じ受付として再試行し、別の予約を重ねて登録しないでください。'
       : supportsPhoneRetry() ? '通信が途切れたときは、同じ受付IDで結果を確認します。受付IDだけをこの端末に保存します。'
         : 'この接続先は再送防止に未対応です。登録結果が不明な場合は繰り返し登録せず、台帳を確認してください。更新は制作担当者へご依頼ください。';
@@ -1518,7 +1601,11 @@ async function loadPhonePresets() {
 
 function applyPhonePreset() {
   const choice = $('#ab-menu-preset').value;
-  if (choice === '') return;
+  if (choice === '') {
+    phonePriceNeedsInput = false;
+    $('#ab-menu-hint').textContent = '選んだ内容は、登録前に確認・変更できます。';
+    return;
+  }
   const row = phonePresets[Number(choice)];
   if (!row) return;
   if (($('#ab-menu').value || $('#ab-price').value)
@@ -1529,6 +1616,7 @@ function applyPhonePreset() {
   $('#ab-menu').value = row['メニュー名'];
   const minutes = numberOf(row['所要(分)'], NaN);
   $('#ab-minutes').value = Number.isInteger(minutes) && minutes >= 15 && minutes <= 480 ? String(minutes) : '';
+  if (typeof syncDurationChips === 'function') syncDurationChips();
   const price = numberOf(row['価格'], NaN);
   phonePriceNeedsInput = !Number.isFinite(price) || price < 0;
   $('#ab-price').value = phonePriceNeedsInput ? '' : String(price);
@@ -1756,7 +1844,11 @@ function finishPhoneBooking(res) {
   const hasNotes = hasUnsavedReservationNotes();
   if (!hasNotes) { renderReservations(); renderCustomers(); }
   renderAdminCalendar();
-  ['#ab-name', '#ab-tel', '#ab-menu', '#ab-memo', '#ab-price'].forEach(id => { $(id).value = ''; });
+  ['#ab-name', '#ab-tel', '#ab-menu', '#ab-memo', '#ab-price', '#ab-time', '#ab-date', '#ab-menu-preset']
+    .forEach(id => { const el = $(id); if (el) el.value = ''; });
+  const mins = $('#ab-minutes');
+  if (mins) mins.value = mins.defaultValue || '60';
+  if (typeof syncDurationChips === 'function') syncDurationChips();
   phonePriceNeedsInput = false;
   $('#ab-menu-hint').textContent = '選んだ内容は、登録前に確認・変更できます。';
   $('#ab-customer').hidden = true;
@@ -1836,7 +1928,7 @@ function buildCustomers() {
   return [...map.values()].map(c => {
     c.visits.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
     c.name = c.visits[0].name;
-    c.email = c.visits[0].email;
+    c.email = (c.visits.find(v => String(v.email || '').trim()) || {}).email || '';
     /* 1つの番号を家族で使う店です（固定電話、親子でご来店）。
        いちばん新しいお名前だけ覚えていると、ご主人の履歴が奥様の名前で並び、
        前回のご要望を取り違えます。また、古いほうのお名前で探しても
@@ -2570,26 +2662,28 @@ function fieldFor(col, value, target, index) {
       target + '-' + index, mark, defaultImageFor(target, index));
   }
   if (col === '表示') {
+    const hidden = /^(×|✕|✖|✗|x|非表示|非公開|休止|停止|false|no|off|0)$/i.test(toHalfWidth(v).trim());
     return `<label class="checkbox-line"${mark} style="margin-top:8px;">
         <input type="checkbox" data-target="${target}" data-index="${index}" data-col="${esc(col)}"
-               ${String(v).trim() === '×' ? '' : 'checked'} />
+               ${hidden ? '' : 'checked'} />
         <span>サイトに表示する</span>
       </label>`;
   }
-  // 価格は「4000〜」と書けるようにしたいので number にはしない
-  const type = col === '通常価格' ? 'number'
-    : col === '休業日' ? 'date'
-      : (col === '開始' || col === '終了') ? 'time' : 'text';
+  // 価格・通常価格・所要は全角数字の入力にも対応できるよう text + inputmode="numeric" にする
+  const type = col === '休業日' ? 'date'
+    : (col === '開始' || col === '終了') ? 'time' : 'text';
+  const numericMode = col === '所要(分)' || col === '通常価格';
   /* 休み方は上のラジオで選ばせるようになったので、
      ここで「空欄なら終日」と説明する必要はなくなりました。 */
   const hint = col === '開始' ? '例）14:00'
     : col === '終了' ? '例）16:00'
-      : col === '所要(分)' ? '15〜480分の整数' : '';
+      : col === '所要(分)' ? '15〜480分の整数'
+        : col === 'タグ' ? '例）カット,カラー（カンマ区切り）' : '';
   return `
     <label class="form-field"${mark} style="margin:0 0 10px;">
       <span style="display:block;font-size:12px;color:var(--muted);margin-bottom:5px;">${esc(col)}${
         hint ? `<small style="margin-left:8px;font-weight:400;">${esc(hint)}</small>` : ''}</span>
-      <input class="input" type="${type}"${col === '所要(分)' ? ' inputmode="numeric"' : ''} value="${esc(v)}"
+      <input class="input" type="${type}"${numericMode ? ' inputmode="numeric"' : ''} value="${esc(v)}"
              data-target="${target}" data-index="${index}" data-col="${esc(col)}" />
     </label>`;
 }
@@ -2657,8 +2751,10 @@ function closedSummary(row) {
      枠は全部埋まって見えますが、休みだとは伝わりません。
      ここを黙って通すと「休みにしたのに予約が入った」に一番近づきます。 */
   const b = (typeof SALON !== 'undefined' && SALON.business) || {};
-  if (b.openTime && b.closeTime && st <= b.openTime && en >= b.closeTime) {
-    return `${d} の ${st}〜${en}。これは営業時間（${b.openTime}〜${b.closeTime}）を丸ごと覆っています。`
+  const open = typeof settingTime === 'function' ? settingTime('営業開始', b.openTime || '') : (b.openTime || '');
+  const close = typeof settingTime === 'function' ? settingTime('営業終了', b.closeTime || '') : (b.closeTime || '');
+  if (open && close && st <= open && en >= close) {
+    return `${d} の ${st}〜${en}。これは営業時間（${open}〜${close}）を丸ごと覆っています。`
       + 'この指定のままだと、お客様の画面にはこの日が「選べる日」として残ります。'
       + '終日お休みにするなら「終日休み」を選んでください。';
   }
@@ -2942,7 +3038,7 @@ function listHtml(target) {
   const body = rows.length ? rows.map((row, i) => {
     /* 「表示」を外した行も必ず一覧に出します。隠すと、消したつもりが無いのに
        消えたように見えて、同じメニューをもう1件作ってしまいます。 */
-    const off = String(row['表示'] ?? '').trim() === '×';
+    const off = /^(×|✕|✖|✗|x|非表示|非公開|休止|停止|false|no|off|0)$/i.test(toHalfWidth(row['表示'] ?? '').trim());
     const img = String(row['画像'] || '').trim();
     const marks = [
       off ? '<span class="admin-mark is-off">非表示</span>' : '',
@@ -3070,7 +3166,7 @@ function updateDirty() {
 const BLANK_ROW = {
   closed:  { '休業日': '', '開始': '', '終了': '', 'メモ': '' },
   menus:   { '区分': 'カット', 'メニュー名': '', '価格': '', '所要(分)': 60, '説明': '', '画像': '', '表示': '○' },
-  coupons: { 'メニュー名': '', '価格': '', '通常価格': '', '所要(分)': 60, '説明': '', '条件': '', '対象': '全員', '画像': '', '表示': '○' },
+  coupons: { 'メニュー名': '', '価格': '', '通常価格': '', '所要(分)': 60, '説明': '', '条件': '', '対象': '全員', 'タグ': '', '画像': '', '表示': '○' },
   styles:  { 'タイトル': '', '分類': 'ショート', 'タグ': '', '説明': '', '画像': '', '表示': '○' }
 };
 
@@ -3837,9 +3933,24 @@ document.addEventListener('DOMContentLoaded', () => {
       if (row) {
         if (el.value === 'allday') { row['開始'] = ''; row['終了'] = ''; }
         else if (!row['開始'] && !row['終了']) {
-          // 時刻の欄を出すだけでは、何を入れる欄なのか分かりません
-          row['開始'] = SALON.business.openTime;
-          row['終了'] = SALON.business.closeTime;
+          // 営業時間を丸ごと覆って警告になるのを避け、営業時間内の2時間枠（既定 14:00〜16:00）を置く
+          const open = settingTime('営業開始', SALON.business.openTime);
+          const close = settingTime('営業終了', SALON.business.closeTime);
+          const openMin = toMinutes(open);
+          const closeMin = toMinutes(close);
+          const span = closeMin - openMin;
+          let startMin = 14 * 60;
+          let endMin = 16 * 60;
+          if (span <= 60) {
+            startMin = openMin;
+            endMin = closeMin;
+          } else if (startMin < openMin || endMin > closeMin) {
+            const length = Math.min(120, Math.max(60, Math.floor(span / 2 / 30) * 30));
+            startMin = openMin;
+            endMin = Math.min(closeMin, startMin + length);
+          }
+          row['開始'] = toHHMM(startMin);
+          row['終了'] = toHHMM(endMin);
         }
         const focused = document.activeElement === el;
         renderClosed();
@@ -4017,10 +4128,24 @@ document.addEventListener('DOMContentLoaded', () => {
     if (changeCheck) { await checkAdminChange(changeCheck); return; }
     if (e.target.closest('[data-change-close]')) { closeAdminChange(); return; }
 
+    const openCustomer = e.target.closest('[data-open-customer]');
+    if (openCustomer) { openCustomerByTel(openCustomer.dataset.openCustomer); return; }
+
+    const durationChip = e.target.closest('[data-ab-minutes]');
+    if (durationChip && !durationChip.disabled) {
+      $('#ab-minutes').value = durationChip.dataset.abMinutes;
+      syncDurationChips();
+      return;
+    }
+
     const cx = e.target.closest('[data-admin-cancel]');
     if (cx) {
       if (activeChange) {
         alert('日時変更の入力を閉じてからキャンセルしてください。');
+        return;
+      }
+      if (hasUnsavedReservationNotes()) {
+        alert('書きかけの施術メモを保存してからキャンセルしてください。');
         return;
       }
       const code = cx.dataset.adminCancel;
@@ -4056,9 +4181,22 @@ document.addEventListener('DOMContentLoaded', () => {
       r.status = 'キャンセル';
       reconcilePhoneResult();
       cx.textContent = 'キャンセル済み';
-      cx.closest('.booking-card').classList.add('is-cancelled');
+      const card = cx.closest('.booking-card');
+      if (card) {
+        card.classList.add('is-cancelled');
+        const changeBtn = card.querySelector('[data-admin-change]');
+        if (changeBtn) { changeBtn.disabled = true; changeBtn.hidden = true; }
+        const head = card.querySelector('.booking-head');
+        if (head && !head.querySelector('.status-chip.is-cancelled')) {
+          const chip = document.createElement('span');
+          chip.className = 'status-chip is-cancelled';
+          chip.textContent = 'キャンセル';
+          head.querySelector('.booking-time')?.after(chip);
+        }
+      }
       renderStats();
       renderAdminCalendar();
+      renderCustomers();
       if (res.calendarWarning) {
         alert('キャンセルは予約台帳に反映しましたが、カレンダー連携は未確認です。予約台帳を正として制作担当者へお知らせください。');
       }
@@ -4165,6 +4303,11 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#ab-save').addEventListener('click', () => saveAddBooking(false));
   $('#ab-check').addEventListener('click', checkPhoneResult);
   $('#ab-menu-preset').addEventListener('change', applyPhonePreset);
+  $('#ab-minutes').addEventListener('input', syncDurationChips);
+  $('#ab-menu').addEventListener('input', () => {
+    phonePriceNeedsInput = false;
+    if ($('#ab-menu-preset')) $('#ab-menu-preset').value = '';
+  });
   $('#filter-reset').addEventListener('click', () => {
     $('#filter-date').value = '';
     $('#filter-status').value = 'all';

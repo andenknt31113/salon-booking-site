@@ -22,7 +22,7 @@ function site(overrides = {}) {
     calls.push({ url, method: options.method || 'GET', body: options.body });
     const route = routes[url] || [404, 'not found'];
     if (route instanceof Error) throw route;
-    return { status: route[0], text: async () => route[1] };
+    return { status: route[0], url: route[2] || url, text: async () => route[1] };
   };
   return { calls, fetchImpl };
 }
@@ -107,6 +107,32 @@ test('実際のサイトマップと公開ページから確認対象を取り�
   const assets = assetUrls(html, urls[0]);
   assert.ok(assets.some(url => new URL(url).pathname.endsWith('/assets/js/data.js')));
   assert.ok(assets.some(url => new URL(url).pathname.endsWith('/assets/js/reserve.js')));
+});
+
+test('別ドメインへの転送（GitHub User PagesのCNAME連鎖など）やHTTPダウングレードを失敗として検出する', async () => {
+  const hijacked = await runMonitor({
+    ...site({ [BASE]: [200, PAGE, 'https://other-project.invalid/site/'] }),
+    sitemapXml: SITEMAP, wait
+  });
+  assert.equal(hijacked.ok, false);
+  assert.deepEqual(hijacked.failures, [{ target: BASE, reason: 'cross-origin-redirect' }]);
+
+  const downgraded = await runMonitor({
+    ...site({ [BASE + 'reserve.html']: [200, PAGE, 'http://monitor.invalid/site/reserve.html'] }),
+    sitemapXml: SITEMAP, wait
+  });
+  assert.equal(downgraded.ok, false);
+  assert.deepEqual(downgraded.failures, [{ target: BASE + 'reserve.html', reason: 'downgraded-to-http' }]);
+
+  const sameOrigin = await runMonitor({
+    ...site({
+      [BASE]: [200, PAGE, BASE + 'index.html'],
+      [ENDPOINT]: [200, JSON.stringify({ ok: true, coupons: [] }), 'https://script.googleusercontent.com/macros/echo?user_content_key=1']
+    }),
+    sitemapXml: SITEMAP, wait, checkBackend: true
+  });
+  assert.equal(sameOrigin.ok, true);
+  assert.equal(sameOrigin.backend, 'ok');
 });
 
 test('監視workflowは読取権限だけで、受け口の確認を既定で送らない', async () => {

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { publicHtml, syncAssetVersions } from '../tools/public-content.mjs';
-import { MANUAL_VERSION_PAGES, staleAssetVersions } from '../tools/sync-asset-versions.mjs';
+import { auditAdminAssetVersions, MANUAL_VERSION_PAGES, staleAssetVersions } from '../tools/sync-asset-versions.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const assets = { 'assets/js/common.js': 'const a = 1;', 'assets/css/style.css': 'body{}' };
@@ -72,6 +72,23 @@ test('初期HTMLの生成も同じ版を付け、再生成で変えない', asyn
     assert.equal(file.next, file.previous, file.name);
     if (file.name !== 'design-a.html') assert.ok(file.next.includes('assets/js/common.js?v=' + common), file.name);
   }
+});
+
+test('管理画面HTMLの全JS・CSS読込URLが統一された管理版を持ち、版抜け・ずれを検出する', async t => {
+  const current = await auditAdminAssetVersions();
+  assert.equal(current.ok, true, `管理画面の版不備: ${current.problems.join(', ')}`);
+  assert.ok(current.version.length > 0);
+  const directory = await mkdtemp(join(tmpdir(), 'zer01-admin-versions-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(new URL('../assets/js/admin-portal.js', import.meta.url), join(directory, 'assets/js/admin-portal.js'));
+  await writeFile(join(directory, 'admin-google.html'),
+    '<link rel="stylesheet" href="assets/css/admin-portal.css"><script src="assets/js/admin-portal.js?v=old"></script>');
+  await writeFile(join(directory, 'admin.html'),
+    `<script src="assets/js/admin.js?v=${current.version}"></script>`);
+  const broken = await auditAdminAssetVersions(pathToFileURL(directory + '/'));
+  assert.equal(broken.ok, false);
+  assert.ok(broken.problems.some(message => message.includes('版番号がありません')));
+  assert.ok(broken.problems.some(message => message.includes('一致しません')));
 });
 
 test('ずれの検出と書換えは対象のHTMLだけに行う', async t => {

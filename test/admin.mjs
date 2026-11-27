@@ -206,13 +206,17 @@ await group('【日常導線】別の日から今日へ戻る', async () => {
 await group('【管1】朝いちばんに開いて、今日の予定を読む', async () => {
   const heads = await p.locator('#admin-rows .day-heading').allInnerTexts();
   check('管1', '一覧の先頭が本日になっている', /本日/.test(heads[0] || ''), true);
-  /* 施術の合間に片手で開きます。指をひと送りしても今日が出てこないと、
+  /* 施術の合間に片手で開きます。スクロールなし〜指ひと送りで今日が出てこないと、
      そこから何十回も送り続けることになります。
      （このサイトは scroll-behavior:smooth なので instant で送ります） */
-  await p.evaluate(() => window.scrollTo({ top: window.innerHeight, behavior: 'instant' }));
-  await p.waitForTimeout(400);
-  check('管1', '本日の予定が指ひと送りで出る',
-    await inView(p.locator('#admin-rows .day-heading', { hasText: '本日' }).first()), true);
+  const todayHeading = p.locator('#admin-rows .day-heading', { hasText: '本日' }).first();
+  let todayVisible = await inView(todayHeading);
+  if (!todayVisible) {
+    await p.evaluate(() => window.scrollTo({ top: window.innerHeight, behavior: 'instant' }));
+    await p.waitForTimeout(400);
+    todayVisible = await inView(todayHeading);
+  }
+  check('管1', '本日の予定が指ひと送りで出る', todayVisible, true);
   await p.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 
   // 過去は捨てるのではなく、押せば出る
@@ -363,6 +367,7 @@ await group('【管6】電話予約の打ち間違い', async () => {
   // 所要が0や負の数だと、押さえる枠が消えるか逆さまになる
   if (await p.locator('#add-booking-form').isHidden()) { await p.click('#add-booking'); await p.waitForTimeout(300); }
   await p.fill('#ab-date', key(13));
+  await p.selectOption('#ab-time', '10:00');
   const typed = await fillLoose(p, '#ab-minutes', '-30');
   if (!typed) await p.locator('#ab-minutes').fill('-30').catch(() => {});
   await p.fill('#ab-name', '所要おかしい');
@@ -933,18 +938,21 @@ await group('管18 休業日の「終日」と「時間帯だけ」', async () =
   check('管18', '時間帯だけにすると時刻の欄が出る',
     await card2.locator('[data-col="開始"]').count(), 1);
 
-  /* 初期値は営業時間そのものなので、実質は終日休みなのに
+  /* 営業時間の開始〜終了を丸ごと覆う指定を入れると、実質は終日休みなのに
      お客様の画面には「選べる日」として残ります。ここを黙って通さない。 */
+  await card2.locator('[data-col="開始"]').fill('09:00');
+  await card2.locator('[data-col="終了"]').fill('22:00'); await p.waitForTimeout(300);
+  const cardFull = p.locator('#closed-rows .booking-card').first();
   check('管18', '営業時間を丸ごと覆う指定だと警告する',
-    /丸ごと覆って/.test(await card2.innerText()), true);
+    /丸ごと覆って/.test(await cardFull.innerText()), true);
   check('管18', '「選べる日として残る」と伝えている',
-    /選べる日/.test(await card2.innerText()), true);
+    /選べる日/.test(await cardFull.innerText()), true);
   check('管18', '終日休みを選び直すよう促している',
-    /「終日休み」を選んで/.test(await card2.innerText()), true);
+    /「終日休み」を選んで/.test(await cardFull.innerText()), true);
 
   // 一部だけの時間帯なら、他の時間は予約できると伝える
-  await card2.locator('[data-col="開始"]').fill('14:00');
-  await card2.locator('[data-col="終了"]').fill('16:00'); await p.waitForTimeout(300);
+  await cardFull.locator('[data-col="開始"]').fill('14:00');
+  await cardFull.locator('[data-col="終了"]').fill('16:00'); await p.waitForTimeout(300);
   const card3 = p.locator('#closed-rows .booking-card').first();
   check('管18', '一部の時間帯だと分かる文になる',
     /14:00〜16:00 だけ受け付けません/.test(await card3.innerText()), true);

@@ -31,8 +31,8 @@ test('番号として読めない値は、リンクへ付けずにページだ�
   }
 });
 
-test('予約完了と日時変更の両方のメールが、番号付きのリンクを使う', () => {
-  assert.equal(gas.match(/reservationPageUrl_\(/g).length, 3, '定義1・予約完了1・日時変更1');
+test('予約完了・日時変更・前日リマインドのメールが、番号付きのリンクを使う', () => {
+  assert.equal(gas.match(/reservationPageUrl_\(/g).length, 4, '定義1・予約完了1・日時変更1・前日リマインド1');
   assert.doesNotMatch(gas, /\$\{SITE_URL\}mypage\.html/);
 });
 

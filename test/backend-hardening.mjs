@@ -152,4 +152,87 @@ test('testReserve は固定の過去日付ではなく将来の相対日付を�
   const res = app.context.testReserve();
   assert.equal(res.ok, true);
   assert.equal(booking.cells.length, 2);
+  const staffIndex = app.headers.indexOf('担当');
+  assert.equal(booking.cells[1][staffIndex], vm.runInContext('SALON_STAFF_NAME', app.context));
+});
+
+test('verifyGoogleAdmin_ は60秒以内の時計ずれを許容し、61秒超の未来トークンは拒否する', () => {
+  const fixedNowMs = Date.parse('2026-12-01T12:00:00.000Z');
+  const now = Math.floor(fixedNowMs / 1000);
+  const projectId = 'zer01-skew-test';
+  const uid = 'admin-uid-1';
+  const makeToken = payload => ['e30', Buffer.from(JSON.stringify(payload)).toString('base64url'), 'c2ln'].join('.');
+  const runWithClaims = overrides => {
+    const props = new Map(Object.entries({
+      ADMIN_GOOGLE_PROJECT_ID: projectId,
+      ADMIN_GOOGLE_API_KEY: 'test-api-key',
+      ADMIN_GOOGLE_APP_ID: 'test-app-id',
+      ADMIN_GOOGLE_UIDS: uid
+    }));
+    const context = vm.createContext({
+      Date: class FixedDate extends Date {
+        constructor(...args) { super(...(args.length ? args : [fixedNowMs])); }
+        static now() { return fixedNowMs; }
+      },
+      console: { log() {}, warn() {}, error() {} },
+      PropertiesService: { getScriptProperties: () => ({
+        getProperty: key => props.get(key) || null,
+        setProperty: (key, value) => props.set(key, value),
+        deleteProperty: key => props.delete(key)
+      }) },
+      Utilities: {
+        base64DecodeWebSafe: value => Buffer.from(value, 'base64url'),
+        newBlob: value => ({ getDataAsString: () => Buffer.from(value).toString('utf8') })
+      },
+      UrlFetchApp: { fetch: () => ({
+        getResponseCode: () => 200,
+        getContentText: () => JSON.stringify({ users: [{ localId: uid, emailVerified: true, validSince: String(now - 1000) }] })
+      }) }
+    });
+    vm.runInContext(SOURCE, context);
+    const idToken = makeToken({
+      aud: projectId, iss: `https://securetoken.google.com/${projectId}`,
+      sub: uid, email_verified: true, firebase: { sign_in_provider: 'google.com' },
+      exp: now + 3600, iat: now - 10, auth_time: now - 10, ...overrides
+    });
+    return context.verifyGoogleAdmin_(idToken);
+  };
+  assert.doesNotThrow(() => runWithClaims({ iat: now + 30, auth_time: now + 30 }), '30秒の時計ずれは許容する');
+  assert.doesNotThrow(() => runWithClaims({ iat: now + 60, auth_time: now + 60 }), 'ちょうど60秒は許容する');
+  assert.throws(() => runWithClaims({ iat: now + 61 }), /管理権限がありません/, '61秒超の未来 iat は拒否する');
+  assert.throws(() => runWithClaims({ auth_time: now + 61 }), /管理権限がありません/, '61秒超の未来 auth_time は拒否する');
+});
+
+test('予約・変更・キャンセルメールの件名から改行を除き、予約メールの日時を正規化する', () => {
+  const app = createHarness({
+    patch: s => s.replace("const NOTIFY_EMAIL  = '';", "const NOTIFY_EMAIL  = 'shop@example.test';")
+  });
+  app.context.sendReservationEmails_(
+    { code: 'LM-CRLF1', date: vm.runInContext("new Date('2026-12-10T00:00:00+09:00')", app.context), time: '9:5', endTime: '10:5',
+      totalMinutes: 60, staffName: 'MATTEO', totalPrice: 6900, menus: [{ name: 'カット', price: 6900 }] },
+    { name: '山田\r\nBcc:evil@example.test', kana: 'ヤマダ', tel: '09000000000', email: 'c@example.test', visit: '初めて' },
+    'カット', false, {}
+  );
+  app.context.sendChangeEmails_('LM-CRLF1', '山田\n太郎', 'c@example.test', 'カット', '2026-12-10', '09:05', '2026-12-11', '10:00', false, {});
+  app.context.sendCancelEmails_('LM-CRLF1', '山田\r太郎', 'c@example.test', '2026-12-11', '10:00', false, {});
+
+  assert.equal(app.sent.length, 6);
+  for (const mail of app.sent) {
+    assert.equal(/[\r\n]/.test(mail.subject), false, `件名に改行を含めない: ${mail.subject}`);
+  }
+  assert.match(app.sent[0].subject, /2026-12-10 09:05/, 'Dateやゼロ無し時刻を正規化して件名へ出す');
+  assert.match(app.sent[1].body, /2026-12-10 09:05〜10:05/, '本文の日時も正規化する');
+});
+
+test('前日リマインドメールに予約番号付きの確認ページURLを含める', () => {
+  const app = createHarness();
+  const tomorrow = app.context.Utilities.formatDate(new Date(Date.now() + 86400 * 1000), 'Asia/Tokyo', 'yyyy-MM-dd');
+  const booking = app.makeSheet('予約一覧', app.headers, [{
+    予約番号: 'LM-RMURL', 来店日: tomorrow, 開始: '10:00', メニュー: 'カット',
+    担当: 'MATTEO', お名前: '山田 太郎', メール: 'rem@example.test', 状態: '予約確定'
+  }]);
+  app.sheets.set('予約一覧', booking);
+  app.context.sendReminders();
+  assert.equal(app.sent.length, 1);
+  assert.match(app.sent[0].body, /mypage\.html\?code=LM-RMURL/);
 });

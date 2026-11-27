@@ -48,18 +48,42 @@ export async function auditStoreConfig(root = ROOT) {
     }
   }
 
-  // 2. 公開HTML 8件のタイトル・OGP と admin-google.html に現在の店名が入っているか
+  // 2. 公開HTML 8件のタイトル・OGP、index.html の地図 iframe、admin-google.html の店名
+  const shortName = String(salon.name || '').trim();
   for (const page of URL_HTML_PAGES) {
     const html = await readFile(resolve(root, page), 'utf8');
     const title = html.match(/<title>([^<]+)<\/title>/)?.[1] || '';
     const ogSite = html.match(/<meta\s+property="og:site_name"\s+content="([^"]+)"/)?.[1] || '';
     if (!title.includes(fullBrand)) errors.push(`${page} の <title> に店名「${fullBrand}」が含まれていません`);
     if (ogSite !== fullBrand) errors.push(`${page} の og:site_name（"${ogSite}"）が店名「${fullBrand}」と一致しません`);
+    if (page === 'index.html') {
+      const mapMatch = html.match(/<iframe\s+src="([^"]+)"\s+title="([^"]*Googleマップ)"/);
+      if (!mapMatch) {
+        errors.push('index.html の Googleマップ iframe が見つかりません');
+      } else {
+        const iframeSrc = mapMatch[1].replaceAll('&amp;', '&');
+        const iframeTitle = mapMatch[2];
+        if (salon.mapEmbedUrl && iframeSrc !== salon.mapEmbedUrl) {
+          errors.push('index.html の Googleマップ iframe src が data.js の SALON.mapEmbedUrl と一致しません');
+        }
+        if (shortName && !iframeTitle.includes(shortName)) {
+          errors.push(`index.html の Googleマップ iframe title（"${iframeTitle}"）に店名「${shortName}」が含まれていません`);
+        }
+      }
+    }
   }
   const adminGoogleHtml = await readFile(resolve(root, 'admin-google.html'), 'utf8');
   const adminGoogleTitle = adminGoogleHtml.match(/<title>([^<]+)<\/title>/)?.[1] || '';
-  if (!adminGoogleTitle.includes(String(salon.name || '').trim())) {
+  if (!adminGoogleTitle.includes(shortName)) {
     errors.push(`admin-google.html の <title>（"${adminGoogleTitle}"）に店名「${salon.name}」が含まれていません`);
+  }
+  const adminGoogleEyebrow = adminGoogleHtml.match(/<p\s+class="eyebrow">([^<]+)<\/p>/)?.[1] || '';
+  if (adminGoogleEyebrow !== fullBrand) {
+    errors.push(`admin-google.html の eyebrow（"${adminGoogleEyebrow}"）が店名「${fullBrand}」と一致しません`);
+  }
+  const adminGoogleBar = adminGoogleHtml.match(/<header\s+class="workspace-bar">\s*<strong>([^<]+)<\/strong>/)?.[1] || '';
+  if (!adminGoogleBar.includes(shortName)) {
+    errors.push(`admin-google.html の管理ヘッダー（"${adminGoogleBar}"）に店名「${salon.name}」が含まれていません`);
   }
 
   // 3. サイトURL 12ファイルの一致

@@ -175,14 +175,90 @@ function statusChipHtml(r) {
   return '<span class="status-chip">予約確定</span>';
 }
 
+const SAFE_MENU_ID_PATTERN = /^[A-Za-z0-9_-]{1,40}$/;
+
+function safeGoogleReviewUrl() {
+  const raw = typeof SALON !== 'undefined' && typeof SALON.googleReviewUrl === 'string'
+    ? SALON.googleReviewUrl.trim() : '';
+  if (!raw) return '';
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' ? parsed.href : '';
+  } catch (e) {
+    return '';
+  }
+}
+
+/* 前回と同じメニューで1タップ再予約するための遷移先を組み立てる。
+   個人情報（名前・電話番号）はURLに載せず、メニューIDと rebook=1 のみ渡す。 */
+function rebookUrl(r) {
+  if (!r || (typeof SALON !== 'undefined' && SALON.draft)) return '';
+  const coupons = typeof SALON !== 'undefined' && Array.isArray(SALON.coupons) ? SALON.coupons : [];
+  const items = typeof allMenuItems === 'function' ? allMenuItems() : [];
+  let couponId = '';
+  const menuIds = [];
+  const pushMenu = id => {
+    if (id && !menuIds.includes(id)) menuIds.push(id);
+  };
+  const matchCatalog = (id, name) => {
+    const byCouponId = id ? coupons.find(c => c.id === id) : null;
+    if (byCouponId) return { kind: 'coupon', id: byCouponId.id };
+    const byItemId = id ? items.find(m => m.id === id) : null;
+    if (byItemId) return { kind: 'menu', id: byItemId.id };
+    if (name) {
+      const byCouponName = coupons.find(c => c.title === name);
+      if (byCouponName) return { kind: 'coupon', id: byCouponName.id };
+      const byItemName = items.find(m => m.name === name);
+      if (byItemName) return { kind: 'menu', id: byItemName.id };
+    }
+    return null;
+  };
+
+  if (Array.isArray(r.menus) && r.menus.length) {
+    for (const m of r.menus) {
+      if (!m || typeof m !== 'object') continue;
+      const rawId = typeof m.id === 'string' && SAFE_MENU_ID_PATTERN.test(m.id.trim()) ? m.id.trim() : '';
+      const rawName = typeof m.name === 'string' ? m.name.trim() : '';
+      const matched = matchCatalog(rawId, rawName);
+      if (matched) {
+        if (matched.kind === 'coupon' && !couponId) couponId = matched.id;
+        else if (matched.kind === 'menu') pushMenu(matched.id);
+      } else if (rawId) {
+        // 掲載終了・変更済みでも予約画面で丁寧に案内できるようIDを引き継ぐ
+        pushMenu(rawId);
+      }
+    }
+  } else if (typeof r.menuText === 'string' && r.menuText.trim()) {
+    const parts = r.menuText.split(/\s*[\/／]\s*/).map(s => s.trim()).filter(Boolean);
+    for (const name of parts) {
+      const matched = matchCatalog('', name);
+      if (!matched) continue;
+      if (matched.kind === 'coupon' && !couponId) couponId = matched.id;
+      else if (matched.kind === 'menu') pushMenu(matched.id);
+    }
+  }
+
+  if (!couponId && !menuIds.length) return '';
+  const params = new URLSearchParams();
+  if (couponId) params.set('coupon', couponId);
+  for (const id of menuIds) params.append('menu', id);
+  params.set('rebook', '1');
+  return 'reserve.html?' + params.toString();
+}
+
 function bookingCard(r) {
   const cancelled = isCancelled(r);
   const past = isPast(r);
   const chip = statusChipHtml(r);
 
-  // ご来店後は、ご感想をお願いする
-  const reviewLink = (past && !cancelled && !isUnconfirmed(r))
-    ? `<button class="btn btn-outline btn-sm" type="button" data-review="${esc(r.code)}">ご感想を書く</button>`
+  // ご来店後は、前回と同じ内容での再予約とGoogleの口コミ投稿ページをご案内する
+  const rebookHref = (past && !cancelled && !isUnconfirmed(r)) ? rebookUrl(r) : '';
+  const rebookLink = rebookHref
+    ? `<a class="btn btn-outline btn-sm" href="${esc(rebookHref)}" data-rebook="${esc(r.code)}">前回と同じ内容で予約</a>`
+    : '';
+  const googleReviewUrl = safeGoogleReviewUrl();
+  const reviewLink = (past && !cancelled && !isUnconfirmed(r) && googleReviewUrl)
+    ? `<a class="btn btn-ghost btn-sm" href="${esc(googleReviewUrl)}" target="_blank" rel="noopener noreferrer" data-review="${esc(r.code)}">Googleで口コミを書く</a>`
     : '';
 
   const actions = isUnconfirmed(r)
@@ -192,7 +268,7 @@ function bookingCard(r) {
       + `<button class="btn btn-ghost btn-sm" type="button" data-cancel="${esc(r.code)}">この予約をキャンセルする</button>`
     : (!cancelled && !past)
       ? `<p style="font-size:12px;color:var(--ink-3);">※ネットでの変更・キャンセルは${deadlineLabel()}までです。お手数ですが${contactWay({ html: true })}</p>`
-      : reviewLink;
+      : rebookLink + reviewLink;
 
   return `
     <article class="booking-card ${cancelled ? 'is-cancelled' : ''}">
@@ -321,6 +397,7 @@ function renderLookupResult(r) {
   const past = isPast(r);
   const canCancel = isCancellable(r);
   const chip = statusChipHtml(r);
+  const rebookHref = (past && !cancelled && !isUnconfirmed(r)) ? rebookUrl(r) : '';
 
   $('#lookup-result').innerHTML = `
     <article class="booking-card ${cancelled ? 'is-cancelled' : ''}">
@@ -339,8 +416,10 @@ function renderLookupResult(r) {
              <button class="btn btn-ghost btn-sm" type="button" data-lookup-cancel="${esc(r.code)}">この予約をキャンセルする</button>
            </div>`
         : (!cancelled && !past)
-          ? `<p style="font-size:12px;color:var(--muted);margin-top:12px;">※ネットでの変更・キャンセルは${deadlineLabel()}までです。${contactWay({ html: true })}</p>`
-          : ''}
+          ? `<p style="font-size:12px;color:var(--ink-3);margin-top:12px;">※ネットでの変更・キャンセルは${deadlineLabel()}までです。${contactWay({ html: true })}</p>`
+          : rebookHref
+            ? `<div class="booking-actions"><a class="btn btn-outline btn-sm" href="${esc(rebookHref)}" data-rebook="${esc(r.code)}">前回と同じ内容で予約</a></div>`
+            : ''}
     </article>`;
 }
 
@@ -625,14 +704,6 @@ document.addEventListener('DOMContentLoaded', () => {
   /* 日時の変更。
      予約の中身（メニュー・担当・お客様情報）はそのままに、
      日時だけ選び直してもらいます。予約番号も変わりません。 */
-  // ご感想を書く（予約番号だけ渡す。電話番号は口コミページで入力してもらう）
-  document.addEventListener('click', e => {
-    const btn = e.target.closest('[data-review]');
-    if (!btn) return;
-    try { sessionStorage.setItem('salon.reviewCode', btn.dataset.review); } catch (err) { /* noop */ }
-    location.href = 'reviews.html#write';
-  });
-
   document.addEventListener('click', e => {
     const btn = e.target.closest('[data-change]');
     if (!btn) return;

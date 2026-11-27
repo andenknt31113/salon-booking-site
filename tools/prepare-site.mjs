@@ -4,9 +4,11 @@ import { fileURLToPath } from 'node:url';
 
 const PUBLIC_FILES = ['index.html', 'gallery.html', 'menu.html', 'staff.html', 'reviews.html',
   'reserve.html', 'mypage.html', 'privacy.html', '404.html', 'admin.html', 'admin-google.html',
-  'design-a.html', 'favicon.svg', 'robots.txt', 'sitemap.xml'];
+  'design-a.html', 'favicon.svg', 'site.webmanifest', 'robots.txt', 'sitemap.xml'];
 const ASSET_EXTENSIONS = new Set(['.js', '.css', '.json', '.jpg', '.jpeg', '.png', '.gif', '.svg',
   '.webp', '.avif', '.woff', '.woff2', '.ttf', '.otf']);
+// HPB掲載時のコラージュ画像など、公開サイトで使わない素材は配信対象から除外する。
+const EXCLUDED_ASSETS = new Set(['assets/hpb-banner.jpg']);
 const SECRET_PATTERNS = [/-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
   /\b(?:gh[pousr]_[a-zA-Z0-9]{20,}|github_pat_[a-zA-Z0-9_]{20,}|ya29\.[a-zA-Z0-9_-]{20,})\b/,
   /\b(?:ADMIN_PASSWORD|CLIENT_SECRET|REFRESH_TOKEN|LINE_TOKEN|PRIVATE_KEY|private_key)\b["']?\s*[:=]\s*["'][^"'\s][^"']*["']/i];
@@ -31,6 +33,7 @@ export async function prepareSite({ root, destination }) {
       const path = join(directory, entry.name);
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) throw new Error(`配信できないファイル形式です: ${path}`);
       if (entry.isDirectory()) await assets(path);
+      else if (entry.isFile() && EXCLUDED_ASSETS.has(path.split(sep).join('/'))) continue;
       else if (entry.isFile() && ASSET_EXTENSIONS.has(extname(entry.name).toLowerCase())) files.push(path);
       else throw new Error(`配信できないファイル形式です: ${path}`);
     }
@@ -40,7 +43,7 @@ export async function prepareSite({ root, destination }) {
   for (const file of files) {
     const info = await lstat(join(root, file));
     if (!info.isFile() || info.isSymbolicLink()) throw new Error(`通常ファイルではありません: ${file}`);
-    if (!['.html', '.js', '.css', '.json', '.svg', '.xml', '.txt'].includes(extname(file))) continue;
+    if (!['.html', '.js', '.css', '.json', '.webmanifest', '.svg', '.xml', '.txt'].includes(extname(file))) continue;
     const content = await readFile(join(root, file), 'utf8');
     if (SECRET_PATTERNS.some(pattern => pattern.test(content))) throw new Error(`秘密情報の形式を検出しました: ${file}`);
     if (extname(file) !== '.html') continue;

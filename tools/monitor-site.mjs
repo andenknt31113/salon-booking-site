@@ -20,6 +20,7 @@ export const PRIVATE_PATHS = Object.freeze(['HANDOFF.md', 'README.md', 'gas/Code
 // サイトマップに載せない公開ページ。予約確認と管理の入口が開けることも確認する。
 export const EXTRA_PAGES = Object.freeze(['mypage.html', 'admin-google.html']);
 const ENDPOINT_PATTERN = /^https:\/\/script\.google\.com\/macros\/s\/[^/?#]+\/exec$/;
+const BACKEND_HOSTS = Object.freeze(['script.google.com', 'script.googleusercontent.com']);
 
 export function sitemapUrls(xml) {
   return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(match => match[1]);
@@ -35,17 +36,34 @@ export function assetUrls(html, pageUrl) {
   return [...urls];
 }
 
+function redirectMismatchReason(requestedUrl, finalUrl, allowedHosts = null) {
+  if (!finalUrl) return '';
+  let requested;
+  let resolved;
+  try {
+    requested = new URL(requestedUrl);
+    resolved = new URL(finalUrl, requested);
+  } catch {
+    return 'invalid-redirect-url';
+  }
+  if (requested.protocol === 'https:' && resolved.protocol !== 'https:') return 'downgraded-to-http';
+  if (allowedHosts) {
+    return allowedHosts.includes(resolved.hostname) ? '' : 'cross-origin-redirect';
+  }
+  return resolved.origin === requested.origin ? '' : 'cross-origin-redirect';
+}
+
 async function attempt(fetchImpl, url, options, timeoutMs, wait) {
-  let last = { status: 0, body: '', error: 'no-attempt' };
+  let last = { status: 0, body: '', finalUrl: url, error: 'no-attempt' };
   for (let count = 1; count <= MAX_ATTEMPTS; count++) {
     try {
       const response = await fetchImpl(url, { ...options, cache: 'no-store', redirect: 'follow',
         signal: AbortSignal.timeout(timeoutMs) });
-      last = { status: response.status, body: await response.text(), error: '' };
+      last = { status: response.status, body: await response.text(), finalUrl: response.url || url, error: '' };
       // 404 は配信の境界確認で期待する結果なので、再試行せず返す。
       if (response.status < 500) return last;
     } catch (error) {
-      last = { status: 0, body: '', error: error.name === 'TimeoutError' ? 'timeout' : 'network' };
+      last = { status: 0, body: '', finalUrl: url, error: error.name === 'TimeoutError' ? 'timeout' : 'network' };
     }
     if (count < MAX_ATTEMPTS) await wait(RETRY_INTERVAL_MS);
   }
@@ -68,12 +86,16 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
   let dataSource = '';
   for (const url of pages) {
     const result = await attempt(fetchImpl, url, {}, PAGE_TIMEOUT_MS, wait);
+    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl) : '';
+    if (redirectProblem) { fail(url, redirectProblem); continue; }
     if (result.status !== 200) { fail(url, result.error || 'http-' + result.status); continue; }
     if (result.body.length < MIN_PAGE_BYTES || !/<\/html>\s*$/i.test(result.body)) { fail(url, 'incomplete-html'); continue; }
     for (const asset of assetUrls(result.body, url)) assets.add(asset);
   }
   for (const url of assets) {
     const result = await attempt(fetchImpl, url, {}, PAGE_TIMEOUT_MS, wait);
+    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl) : '';
+    if (redirectProblem) { fail(url, redirectProblem); continue; }
     if (result.status !== 200) fail(url, result.error || 'http-' + result.status);
     else if (!result.body.length) fail(url, 'empty-asset');
     else if (new URL(url).pathname.endsWith('/assets/js/data.js')) dataSource = result.body;
@@ -81,6 +103,8 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
   for (const path of PRIVATE_PATHS) {
     const url = new URL(path, base).href;
     const result = await attempt(fetchImpl, url, {}, PAGE_TIMEOUT_MS, wait);
+    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl) : '';
+    if (redirectProblem) { fail(url, redirectProblem); continue; }
     if (result.status === 200) fail(url, 'private-file-exposed');
     else if (result.status !== 404) fail(url, result.error || 'http-' + result.status);
   }
@@ -95,10 +119,11 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
       const result = await attempt(fetchImpl, endpoint, { method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
         body: JSON.stringify({ type: 'menu', booking: true, initialAvailability: false }) }, BACKEND_TIMEOUT_MS, wait);
+      const redirectProblem = !result.error ? redirectMismatchReason(endpoint, result.finalUrl, BACKEND_HOSTS) : '';
       let ok = false;
-      try { ok = result.status === 200 && JSON.parse(result.body).ok === true; } catch {}
+      try { ok = !redirectProblem && result.status === 200 && JSON.parse(result.body).ok === true; } catch {}
       if (ok) backend = 'ok';
-      else fail('booking-backend', result.error || (result.status === 200 ? 'invalid-response' : 'http-' + result.status));
+      else fail('booking-backend', redirectProblem || result.error || (result.status === 200 ? 'invalid-response' : 'http-' + result.status));
     }
   }
   return { ok: failures.length === 0, pages: pages.length, assets: assets.size,

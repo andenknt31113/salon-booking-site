@@ -36,6 +36,7 @@ export async function publicHtml(catalogSource) {
       'hero-catch': homeCatchHtml(),
       'hero-desc': esc(SALON.description),
       'home-photo': homePhotoHtml(),
+      'home-facts': homeFactsHtml(),
       'home-styles': homeStyles().map(styleCard).join(''),
       'home-access': homeAccessHtml(),
       'home-reviews': reviewEmptyHtml(),
@@ -53,7 +54,7 @@ export async function publicHtml(catalogSource) {
     };
   })()`, context);
   const targets = {
-    'index.html': { 'hero-catch': 'h1', 'hero-desc': 'p', 'home-photo': 'figure', 'home-styles': 'section', 'home-access': 'section', 'home-reviews': 'div', 'hero-tagline': 'p', 'salon-info': 'tbody', 'home-coupons': 'section', 'home-staff': 'section' },
+    'index.html': { 'hero-catch': 'h1', 'hero-desc': 'p', 'home-photo': 'figure', 'home-facts': 'section', 'home-styles': 'section', 'home-access': 'section', 'home-reviews': 'div', 'hero-tagline': 'p', 'salon-info': 'tbody', 'home-coupons': 'section', 'home-staff': 'section' },
     'reviews.html': { 'google-review': 'article' },
     'menu.html': { 'coupon-list': 'section', 'menu-list': 'section' },
     'staff.html': { 'staff-list': 'section', 'staff-note': 'aside' },

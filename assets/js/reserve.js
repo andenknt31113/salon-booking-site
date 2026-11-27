@@ -8,6 +8,11 @@ const RESERVATION_CODE_PATTERN = /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]{1,20}$/;
    null なら通常の新規予約です。 */
 let changing = null;
 let selectionEdited = false;
+let queryMenuSelected = false;
+let queryMenuIds = [];
+let isRebookMode = false;
+let rebookMissing = false;
+let activeStyleRequest = '';
 
 const state = {
   step: 1,
@@ -35,6 +40,7 @@ function draftNames() {
 }
 
 function saveDraft() {
+  if (changing) return;
   try {
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify({ ...state, ...draftNames(), menuDetails: selectedMenus() }));
   } catch (e) { /* プライベートモード等では保存しない */ }
@@ -187,6 +193,70 @@ function totalText() {
   return yen(total) + (unsure ? '〜' : '');
 }
 
+function reservationTotalText(r) {
+  if (r && r.totalLabel) return r.totalLabel;
+  return r && r.totalPrice ? yen(r.totalPrice) : 'お見積り';
+}
+
+function renderStyleHandoffBanner() {
+  const host = $('#style-handoff-banner');
+  if (!host) return;
+  if (!activeStyleRequest || changing) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+  setHtml(host, `<span>ご希望スタイル<strong>「${esc(activeStyleRequest)}」</strong>をご要望欄に引き継ぎました。メニューをお選びください。</span>`);
+  host.hidden = false;
+}
+
+function renderMenuHandoffBanner() {
+  const host = $('#menu-handoff-banner');
+  if (!host) return;
+  const menus = selectedMenus();
+  if (changing) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+  if (rebookMissing && !menus.length) {
+    host.classList.add('is-warn');
+    setHtml(host, `
+      <div class="handoff-banner-body">
+        <span class="handoff-kicker">前回のメニューについて</span>
+        <strong class="handoff-title">前回のメニューは現在掲載が終了しているか、内容が変更されています。</strong>
+        <span class="handoff-note">お手数ですが、下の最新メニューからお選びください。</span>
+      </div>`);
+    host.hidden = false;
+    return;
+  }
+  host.classList.remove('is-warn');
+  if (!queryMenuSelected || !menus.length) {
+    host.hidden = true;
+    host.innerHTML = '';
+    return;
+  }
+  const title = menus.length === 1
+    ? menus[0].name
+    : `${menus[0].name} ほか${menus.length - 1}件`;
+  const kicker = isRebookMode ? '前回のメニューを引き継ぎました' : '選択中のメニュー';
+  const metaSuffix = isRebookMode ? ' ・ このまま日時選択へ進めます。' : '';
+  const missingNote = rebookMissing
+    ? '<span class="handoff-note">※一部の前回メニューは掲載終了・変更のため外れています。内容をご確認ください。</span>'
+    : '';
+  const actionLabel = skipStaffStep() ? '日時の選択へ' : soloStylist() ? 'ご担当の確認へ' : 'スタッフ選択へ';
+  const disabled = skipStaffStep() && !catalogVerified();
+  setHtml(host, `
+    <div class="handoff-banner-body">
+      <span class="handoff-kicker">${esc(kicker)}</span>
+      <strong class="handoff-title">${esc(title)}</strong>
+      <span class="handoff-meta">${esc(totalText())} ／ 約${esc(formatDuration(totalMinutes()))}${esc(metaSuffix)}</span>
+      ${missingNote}
+    </div>
+    <button class="btn btn-primary btn-sm" type="button" id="menu-handoff-next" data-next="2"${disabled ? ' disabled' : ''}>${esc(actionLabel)}</button>`);
+  host.hidden = false;
+}
+
 /* ============================================================
  *  STEP1: メニュー選択
  * ============================================================ */
@@ -254,6 +324,8 @@ function initStep1() {
     if (!btn) return;
     const id = btn.dataset.coupon;
     selectionEdited = true;
+    queryMenuIds = [];
+    rebookMissing = false;
     state.couponId = state.couponId === id ? null : id; // 再クリックで解除
     if (hasMenu()) $('#catalog-change-notice').hidden = true;
     resetDateTime();
@@ -271,6 +343,8 @@ function initStep1() {
     if (!btn) return;
     const id = btn.dataset.menu;
     selectionEdited = true;
+    queryMenuIds = [];
+    rebookMissing = false;
     state.menuIds = state.menuIds.includes(id)
       ? state.menuIds.filter(x => x !== id)
       : [...state.menuIds, id];
@@ -407,8 +481,14 @@ function showCalendarLoading(on) {
   if (!el) return;
   const unavailable = !on && !!SALON.reservationEndpoint && Remote.loaded && Remote.booked === null;
   el.hidden = !on && !unavailable;
-  el.textContent = on ? '最新の空き状況を確認しています…'
-    : unavailable ? '空き状況を確認できません。現在ネット予約の日時を選べないため、時間をおいて再読み込みするか、店舗へお問い合わせください。' : '';
+  if (on) {
+    el.textContent = '最新の空き状況を確認しています…';
+  } else if (unavailable) {
+    el.innerHTML = '<span>空き状況を確認できません。現在ネット予約の日時を選べないため、時間をおいて再確認するか、店舗へお問い合わせください。</span>'
+      + ' <button class="btn btn-outline btn-sm" type="button" data-cal-retry>もう一度確認する</button>';
+  } else {
+    el.textContent = '';
+  }
 }
 
 function renderCalendar() {
@@ -421,7 +501,7 @@ function renderCalendar() {
     `${formatDateJa(dates[0], { short: true })} 〜 ${formatDateJa(dates[dates.length - 1], { short: true })}`;
   $('#cal-prev').disabled = state.calOffset === 0;
   $('#cal-next').disabled =
-    state.calOffset + SALON.business.calendarDays * 2 > SALON.business.bookableDays;
+    state.calOffset + SALON.business.calendarDays > SALON.business.bookableDays;
 
   $('#cal-head').innerHTML = `<tr><th scope="col">時間</th>${dates.map(d => {
     const wd = fromKey(d).getDay();
@@ -463,6 +543,18 @@ function initStep3() {
     state.calOffset += SALON.business.calendarDays;
     renderCalendar();
   });
+  const calStatus = $('#cal-status');
+  if (calStatus) {
+    calStatus.addEventListener('click', async e => {
+      const retry = e.target.closest('[data-cal-retry]');
+      if (!retry || retry.disabled) return;
+      retry.disabled = true;
+      showCalendarLoading(true);
+      const ok = await Remote.load(true);
+      showCalendarLoading(false);
+      if (ok && state.step === 3) renderCalendar();
+    });
+  }
   $('#cal-body').addEventListener('click', e => {
     const btn = e.target.closest('.slot');
     if (!btn || btn.disabled) return;
@@ -511,7 +603,7 @@ function renderLineInvite() {
 const CUSTOMER_TEXT_LIMITS = Object.freeze({ name: 60, kana: 60, email: 120, request: 1000 });
 const VALIDATORS = {
   name: value => value.trim().length > 0 && value.trim().length <= CUSTOMER_TEXT_LIMITS.name,
-  kana: value => /^[ァ-ヶー\s　]+$/.test(value.trim()) && value.trim().length <= CUSTOMER_TEXT_LIMITS.kana,
+  kana: value => /^[ァ-ヶー・\s　]+$/.test(value.trim()) && value.trim().length <= CUSTOMER_TEXT_LIMITS.kana,
   tel: v => /^0\d{9,10}$/.test(v.replace(/[-\s]/g, '')),
   email: value => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) && value.trim().length <= CUSTOMER_TEXT_LIMITS.email,
   request: value => value.trim().length <= CUSTOMER_TEXT_LIMITS.request,
@@ -568,12 +660,14 @@ function fillForm() {
      ご要望欄に入れておきます。すでに書いてある内容は消しません
      （下書きを復元した人の文章を、こちらの都合で上書きしないため）。 */
   const wanted = takeStyleRequest();
+  if (wanted) activeStyleRequest = wanted;
   if (wanted && !c.request.includes(wanted)) {
     const text = `「${wanted}」のようなイメージでお願いします。`;
     c.request = c.request ? `${c.request}\n${text}` : text;
   }
   form.request.value = c.request;
   if (wanted && !VALIDATORS.request(c.request)) setFieldError($('[data-field="request"]'), true);
+  renderStyleHandoffBanner();
   form.agree.checked = !!c.agree;
   if (c.visit) {
     const radio = form.querySelector(`input[name="visit"][value="${CSS.escape(c.visit)}"]`);
@@ -727,7 +821,7 @@ function changeSummaryRows() {
     ['変更後', `<strong style="color:var(--accent);">${formatDateJa(state.date)} ${esc(state.time)} 〜 ${end}</strong>（約${formatDuration(totalMinutes())}）`],
     ['ご担当', esc(changing.staffName || staffLabel(state.staffId))],
     ['メニュー', esc(menuText)],
-    ['合計金額', esc(changing.totalLabel || yen(changing.totalPrice || 0)) + '（変更ありません）']
+    ['合計金額', esc(reservationTotalText(changing)) + '（変更ありません）']
   ];
 }
 
@@ -784,11 +878,14 @@ function buildIcs(r) {
   }
   if (safeCode) mypageUrl += '?code=' + encodeURIComponent(safeCode);
   const place = [SALON.fullName || SALON.name, SALON.address].filter(Boolean).join(' ');
+  const menuLine = (Array.isArray(r.menus) && r.menus.length)
+    ? r.menus.map(m => m.name).join(' / ')
+    : (r.menuText || '');
   const detail = [
     '予約番号：' + r.code,
-    'メニュー：' + (r.menus || []).map(m => m.name).join(' / '),
+    'メニュー：' + menuLine,
     'ご担当：' + r.staffName,
-    '合計：' + (r.totalLabel || yen(r.totalPrice)),
+    '合計：' + reservationTotalText(r),
     SALON.tel ? 'TEL：' + SALON.tel : '',
     '予約の確認・キャンセル：' + mypageUrl
   ].filter(Boolean).join('\n');
@@ -868,7 +965,7 @@ function deliveryFailureMessage(sent, what) {
   ].filter(Boolean).join('\n');
 }
 
-function showDeliveryWarning(sent) {
+function showDeliveryWarning(sent, code = '') {
   const box = $('#done-warning');
   if (!box) return;
 
@@ -883,6 +980,10 @@ function showDeliveryWarning(sent) {
   const desc = head && head.nextElementSibling;
   if (desc) desc.textContent = '店舗では受付済みの可能性があります。下記の予約番号を控え、最新の状態をご確認ください。';
 
+  const safeCode = typeof code === 'string' && RESERVATION_CODE_PATTERN.test(code.trim())
+    ? code.trim().toUpperCase() : '';
+  const lookupHref = safeCode ? `mypage.html?code=${encodeURIComponent(safeCode)}#lookup-box` : 'mypage.html#lookup-box';
+
   box.hidden = false;
   box.innerHTML = `
     <b>ご確認ください</b>
@@ -892,7 +993,7 @@ function showDeliveryWarning(sent) {
       お手数ですが、下記のご予約番号をお控えのうえ${SALON.tel ? `お電話（${esc(SALON.tel)}）で` : '店舗まで'}
       ご連絡ください。確認できないまま予約を取り直さないでください。
     </span>
-    <a href="mypage.html#lookup-box">この予約番号で受付結果を確認する</a>`;
+    <a href="${lookupHref}">この予約番号で受付結果を確認する</a>`;
 }
 
 /* 選んだ時間がもう取れないときの言い方。理由ごとに変えます。 */
@@ -995,7 +1096,7 @@ async function submitReservation() {
       if (originalReceipt) Store.replace(changing.code, {
         delivered: false, deliveryState: 'unknown', deliveryError: sent.error || ''
       });
-      showDeliveryWarning(sent);
+      showDeliveryWarning(sent, changing.code);
     } else {
       changeUnchanged = sent.unchanged === true;
       if (originalReceipt) {
@@ -1061,7 +1162,7 @@ async function submitReservation() {
     reservation.deliveryError = sent.ok ? '' : (sent.error || '');
     if (!Store.replace(requestCode, reservation)) Store.add(reservation);
     // 受信先を設定しているのに届かなかった場合は、完了画面で正直に伝える
-    if (!sent.ok && !sent.noEndpoint) showDeliveryWarning(sent);
+    if (!sent.ok && !sent.noEndpoint) showDeliveryWarning(sent, reservation.code);
   }
 
   if (changing && reservation.delivered) {
@@ -1079,8 +1180,15 @@ async function submitReservation() {
     ['メニュー', reservation.menus
       ? reservation.menus.map(m => esc(m.name)).join('<br />')
       : esc(reservation.menuText || '')],
-    ['合計金額', `${esc(reservation.totalLabel || yen(reservation.totalPrice))}${reservation.totalPrice ? '（税込）' : ''}`]
+    ['合計金額', `${esc(reservationTotalText(reservation))}${reservation.totalPrice ? '（税込）' : ''}`]
   ].map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`).join('');
+
+  const mypageLink = $('#done-mypage-link');
+  if (mypageLink) {
+    const safeCode = typeof reservation.code === 'string' && RESERVATION_CODE_PATTERN.test(reservation.code.trim())
+      ? reservation.code.trim().toUpperCase() : '';
+    mypageLink.href = safeCode ? `mypage.html?code=${encodeURIComponent(safeCode)}` : 'mypage.html';
+  }
 
   // 完了画面の「カレンダーに追加」に、いま取れた予約を渡す
   const calBtn = $('#add-to-calendar');
@@ -1092,6 +1200,7 @@ async function submitReservation() {
   renderDoneFollow(reservation);
   renderLineInvite();
 
+  clearChangeTarget();
   clearDraft();
   // 次回この端末から予約されるときに入力し直さなくて済むように覚えておく
   saveProfile(state.customer);
@@ -1182,7 +1291,8 @@ function updateSummary() {
     : hasQuote
       ? '※価格はカウンセリングのうえでお見積りいたします。'
       : '※髪の長さ・毛量により追加料金をいただく場合がございます。';
-  // 選んだ瞬間に、下のボタンも押せる状態に変える
+  // 選んだ瞬間に、メニュー引継ぎバナーと下のボタンも押せる状態に変える
+  renderMenuHandoffBanner();
   renderStepCta();
 }
 
@@ -1313,16 +1423,25 @@ function goTo(step) {
    予約確認ページで「日時を変更する」を押すと、対象の予約が
    sessionStorage に置かれた状態でこのページに来ます。
    メニュー・担当・お客様情報はそのまま、日時だけ選び直してもらいます。 */
+function clearChangeTarget() {
+  try { sessionStorage.removeItem(CHANGE_KEY); } catch (e) { /* noop */ }
+}
+
 function loadChangeTarget() {
+  /* ?change=1 なしの通常アクセスや戻る操作では古い変更対象を消し、新規予約として開く。
+     ?change=1 のまま再読み込み・再確認したときは変更モードを保つため、完了まで消さない。 */
+  const isChangeMode = new URLSearchParams(location.search).get('change') === '1';
+  if (!isChangeMode) {
+    clearChangeTarget();
+    return false;
+  }
   let raw = null;
   try { raw = sessionStorage.getItem(CHANGE_KEY); } catch (e) { return false; }
   if (!raw) return false;
-  // 一度読んだら消す。戻る操作で変更モードに入り直してしまわないように。
-  try { sessionStorage.removeItem(CHANGE_KEY); } catch (e) { /* noop */ }
 
   let target;
-  try { target = JSON.parse(raw); } catch (e) { return false; }
-  if (!target || !target.code) return false;
+  try { target = JSON.parse(raw); } catch (e) { clearChangeTarget(); return false; }
+  if (!target || !target.code) { clearChangeTarget(); return false; }
 
   changing = target;
 
@@ -1367,14 +1486,33 @@ function renderChangeBanner() {
    全画面を1ファイルにまとめたプレビュー版から明示的に渡せるようにしてある。 */
 function applyQueryParams(search) {
   const params = new URLSearchParams(search || location.search);
-  const menu = params.get('menu');
+  const requestedCoupons = params.getAll('coupon').flatMap(v => String(v).split(',')).map(v => v.trim()).filter(Boolean);
+  const requestedMenus = params.getAll('menu').flatMap(v => String(v).split(',')).map(v => v.trim()).filter(Boolean);
+  const requested = [...new Set([...requestedCoupons, ...requestedMenus])];
   const staff = params.get('staff');
+  isRebookMode = params.get('rebook') === '1' && requested.length > 0;
+  rebookMissing = false;
 
-  if (menu) {
-    if (SALON.coupons.some(c => c.id === menu)) {
-      state.couponId = menu;
-    } else if (allMenuItems().some(m => m.id === menu) && !state.menuIds.includes(menu)) {
-      state.menuIds.push(menu);
+  if (requested.length) {
+    queryMenuIds = requested;
+    resetDateTime();
+    state.step = 1;
+    selectionEdited = true;
+    state.couponId = null;
+    state.menuIds = [];
+    let unmatched = false;
+    for (const id of requested) {
+      if (!state.couponId && SALON.coupons.some(c => c.id === id)) {
+        state.couponId = id;
+      } else if (allMenuItems().some(m => m.id === id)) {
+        if (!state.menuIds.includes(id)) state.menuIds.push(id);
+      } else {
+        unmatched = true;
+      }
+    }
+    queryMenuSelected = !!(state.couponId || state.menuIds.length);
+    if (isRebookMode && unmatched && !SALON.reservationEndpoint) {
+      rebookMissing = true;
     }
   }
   if (staff && findStaff(staff)) {
@@ -1463,11 +1601,13 @@ document.addEventListener('DOMContentLoaded', () => {
   /* 同意欄の文にも受付期限が入ります。直書きしてあると、店主が管理ページで
      期限を変えたときにここだけ古い時刻のままになります。お客様が同意する
      文言がずれているのは、いちばんまずい残り方です。 */
-  const agree = $('#agree-text');
-  if (agree) {
+  const renderAgreeText = () => {
+    const agree = $('#agree-text');
+    if (!agree) return;
     agree.innerHTML = `キャンセルポリシー（${esc(deadlineLabel())}以降のキャンセルは`
       + 'お電話でご連絡ください）に同意します<span class="required">必須</span>';
-  }
+  };
+  renderAgreeText();
 
   $('#submit-reservation').addEventListener('click', submitReservation);
   $('#copy-code').addEventListener('click', copyCode);
@@ -1491,41 +1631,82 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     document.body.classList.remove('catalog-unverified');
     if (source !== 'sheet') return;
-    const previous = !selectionEdited && draft && Array.isArray(draft.menuDetails)
-      ? draft.menuDetails : selectedMenus(previewCoupons, previewMenus);
-    const coupon = previous.find(menu => menu.isCoupon);
-    const menus = previous.filter(menu => !menu.isCoupon);
-    const saved = !selectionEdited && draft ? draft : {};
-    const before = {
-      couponId: state.couponId,
-      couponName: (coupon && coupon.name) || saved.couponName || '',
-      menuIds: [...state.menuIds],
-      menuNames: menus.length ? menus.map(menu => menu.name) : (saved.menuNames || [])
-    };
-    if (!before.couponId && before.couponName) before.couponId = 'pending';
-    if (!before.menuIds.length && before.menuNames.length) {
-      before.menuIds = before.menuNames.map(() => 'pending');
-    }
-    const lost = remapSelection(before);
-    const current = selectedMenus();
-    const changed = lost || previous.some(menu => {
-      const latest = current.find(item => item.name === menu.name && item.isCoupon === menu.isCoupon);
-      return !latest || ['price', 'priceFrom', 'minutes'].some(key => latest[key] !== menu[key]);
-    });
-    if (changed && !changing) {
-      state.couponId = null;
-      state.menuIds = [];
+    renderAgreeText();
+    let handledQuery = false;
+    if (queryMenuIds.length && !changing) {
+      const requested = queryMenuIds;
+      queryMenuIds = [];
+      let matchedCoupon = null;
+      const matchedMenus = [];
+      let unmatchedCount = 0;
+      const liveItems = allMenuItems();
+      for (const id of requested) {
+        if (!matchedCoupon && SALON.coupons.some(c => c.id === id)) {
+          matchedCoupon = id;
+        } else if (liveItems.some(m => m.id === id)) {
+          if (!matchedMenus.includes(id)) matchedMenus.push(id);
+        } else {
+          // 公開スナップショットID（例: cp01 / m01）がシートIDへ変わった場合は名前で引き継ぐ
+          const prevCoupon = previewCoupons.find(c => c.id === id);
+          const remappedCoupon = prevCoupon ? byName(SALON.coupons, prevCoupon.title) : null;
+          const prevMenu = previewMenus.find(m => m.id === id);
+          const remappedMenu = prevMenu ? byName(liveItems, prevMenu.name) : null;
+          if (!matchedCoupon && remappedCoupon) {
+            matchedCoupon = remappedCoupon.id;
+          } else if (remappedMenu) {
+            if (!matchedMenus.includes(remappedMenu.id)) matchedMenus.push(remappedMenu.id);
+          } else {
+            unmatchedCount++;
+          }
+        }
+      }
+      state.couponId = matchedCoupon;
+      state.menuIds = matchedMenus;
+      queryMenuSelected = !!(matchedCoupon || matchedMenus.length);
+      rebookMissing = isRebookMode && unmatchedCount > 0;
       resetDateTime();
       state.step = 1;
-      const notice = $('#catalog-change-notice');
-      notice.hidden = false;
-      notice.textContent = '選択したメニューの料金・所要時間、または掲載内容が更新されました。最新の内容でメニューを選び直してください。';
+      handledQuery = true;
+    }
+    if (!handledQuery) {
+      const previous = !selectionEdited && draft && Array.isArray(draft.menuDetails)
+        ? draft.menuDetails : selectedMenus(previewCoupons, previewMenus);
+      const coupon = previous.find(menu => menu.isCoupon);
+      const menus = previous.filter(menu => !menu.isCoupon);
+      const saved = !selectionEdited && draft ? draft : {};
+      const before = {
+        couponId: state.couponId,
+        couponName: (coupon && coupon.name) || saved.couponName || '',
+        menuIds: [...state.menuIds],
+        menuNames: menus.length ? menus.map(menu => menu.name) : (saved.menuNames || [])
+      };
+      if (!before.couponId && before.couponName) before.couponId = 'pending';
+      if (!before.menuIds.length && before.menuNames.length) {
+        before.menuIds = before.menuNames.map(() => 'pending');
+      }
+      const lost = remapSelection(before);
+      const current = selectedMenus();
+      const changed = lost || previous.some(menu => {
+        const latest = current.find(item => item.name === menu.name && item.isCoupon === menu.isCoupon);
+        return !latest || ['price', 'priceFrom', 'minutes'].some(key => latest[key] !== menu[key]);
+      });
+      if (changed && !changing) {
+        state.couponId = null;
+        state.menuIds = [];
+        resetDateTime();
+        state.step = 1;
+        const notice = $('#catalog-change-notice');
+        notice.hidden = false;
+        notice.textContent = '選択したメニューの料金・所要時間、または掲載内容が更新されました。最新の内容でメニューを選び直してください。';
+      }
     }
     // 引き継げなかったときは、ここで最初に戻します（待っていた判断）
     if (!hasMenu() && !changing) state.step = 1;
+    if (!changing && state.step >= 4 && !(state.date && state.time)) state.step = 3;
     initStep1();
     renderStaffChoices();
     if (state.step === 3) renderCalendar();
+    if (state.step === 5) renderConfirm();
     updateSummary();
     renderStep();
     saveDraft();
@@ -1590,5 +1771,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (n < state.step) goTo(n);
   });
 
+  if (!changing && state.step >= 4 && !(state.date && state.time)) state.step = 3;
+  if (state.step === 3) renderCalendar();
+  if (state.step === 5) renderConfirm();
   renderStep();
 });

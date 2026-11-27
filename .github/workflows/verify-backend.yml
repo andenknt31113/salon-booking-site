@@ -9,6 +9,7 @@ on:
       - 'tools/sync-site-url.mjs'
       - 'tools/sync-store-meta.mjs'
       - 'tools/audit-store-config.mjs'
+      - 'tools/monitor-site.mjs'
       - 'tools/publication-site.mjs'
       - 'tools/publish-menus.mjs'
       - 'tools/public-content.mjs'
@@ -28,6 +29,7 @@ on:
       - 'test/sync-site-url.mjs'
       - 'test/sync-store-meta.mjs'
       - 'test/audit-store-config.mjs'
+      - 'test/monitor-site.mjs'
       - 'test/admin-google-auth.mjs'
       - 'test/mail.mjs'
       - 'test/reservation-link.mjs'
@@ -118,6 +120,7 @@ on:
       - 'tools/sync-site-url.mjs'
       - 'tools/sync-store-meta.mjs'
       - 'tools/audit-store-config.mjs'
+      - 'tools/monitor-site.mjs'
       - 'tools/publication-site.mjs'
       - 'tools/publish-menus.mjs'
       - 'tools/public-content.mjs'
@@ -137,6 +140,7 @@ on:
       - 'test/sync-site-url.mjs'
       - 'test/sync-store-meta.mjs'
       - 'test/audit-store-config.mjs'
+      - 'test/monitor-site.mjs'
       - 'test/admin-google-auth.mjs'
       - 'test/mail.mjs'
       - 'test/reservation-link.mjs'
@@ -236,7 +240,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: '22'
-      - run: node --test test/verify-booking.mjs test/verify-ui.mjs test/verify-timezone.mjs test/verify-backend-workflow.mjs test/backend-hardening.mjs test/frontend-hardening.mjs test/sync-site-url.mjs test/sync-store-meta.mjs test/audit-store-config.mjs test/admin-google-auth.mjs test/reservation-link.mjs test/hermetic-admin-contracts.mjs test/google-admin-fixture-contract.mjs test/admin-initial-date.mjs
+      - run: node --test test/verify-booking.mjs test/verify-ui.mjs test/verify-timezone.mjs test/verify-backend-workflow.mjs test/backend-hardening.mjs test/frontend-hardening.mjs test/sync-site-url.mjs test/sync-store-meta.mjs test/audit-store-config.mjs test/monitor-site.mjs test/admin-google-auth.mjs test/reservation-link.mjs test/hermetic-admin-contracts.mjs test/google-admin-fixture-contract.mjs test/admin-initial-date.mjs
       - run: node tools/verify-booking.mjs
       - run: node --test test/admin-brief-history.mjs test/admin-selected-history.mjs test/admin-read-snapshot.mjs test/booking-email-queue.mjs test/booking-email-snapshot.mjs test/gas-native-snapshot.mjs test/sheet-read-snapshot.mjs
       - run: node --test test/admin-startup-data.mjs test/admin-startup-portal.mjs test/admin-menu-deferred.mjs test/admin-editor-loading.mjs

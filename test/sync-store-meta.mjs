@@ -27,6 +27,7 @@ test('別サロン向けに data.js を書き換えた後、sync-store-meta --wr
       .replace("nameSub: 'barber/lounge',", "nameSub: 'mens salon',")
       .replace("tel: '080-4498-7036',", "tel: '04-7100-0000',")
       .replace("address: '茨城県龍ケ崎市中根台1丁目1-1 ロイヤルヤエ 002',", "address: '千葉県柏市柏1-2-3 ビル2F',")
+      .replace(/mapEmbedUrl: '[^']+',/, "mapEmbedUrl: 'https://www.google.com/maps/embed?pb=!1m18!test-kashiwa',")
       .replace("name: 'MATTEO',", "name: 'KENJI',");
     await writeFile(dataPath, updatedData, 'utf8');
 
@@ -45,6 +46,10 @@ test('別サロン向けに data.js を書き換えた後、sync-store-meta --wr
     assert.equal(audit.ok, true, `同期後に監査エラーが残らない: ${audit.errors.join(', ')}`);
     const adminGoogle = await readFile(resolve(dir, 'admin-google.html'), 'utf8');
     assert.match(adminGoogle, /<title>店舗の管理 \| KASHIWA CUT<\/title>/);
+    assert.match(adminGoogle, /<p class="eyebrow">KASHIWA CUT mens salon<\/p>/);
+    assert.match(adminGoogle, /<strong>KASHIWA CUT 店舗の管理<\/strong>/);
+    const indexHtml = await readFile(resolve(dir, 'index.html'), 'utf8');
+    assert.match(indexHtml, /<iframe src="https:\/\/www\.google\.com\/maps\/embed\?pb=!1m18!test-kashiwa" title="KASHIWA CUTの場所を示すGoogleマップ"/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

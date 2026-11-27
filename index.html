@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#f5f2eb" />
+  <meta name="theme-color" content="#17140F" />
   <meta name="description" content="ZER01 barber/lounge（茨城県龍ケ崎市中根台）の公式サイト。メンズ専門。フェード・メンズ縮毛矯正・白髪ぼかし、メニューや店舗情報をご案内します。" />
   <title>ZER01 barber/lounge｜龍ケ崎のメンズ専門バーバー</title>
 
@@ -19,9 +19,11 @@
   <meta property="og:locale" content="ja_JP" />
   <meta name="twitter:card" content="summary_large_image" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="assets/css/style.css?v=77fa50d5dcded0b0165c2e196daf14f445f2518713d3171c6379af7853cad19f" />
-  <link rel="stylesheet" href="assets/css/public.css?v=2e29be03828812cf5ece1c46c4c5d86f07738fefa0874b6fae974d5bfe7df244" />
-  <link rel="stylesheet" href="assets/css/home.css?v=1d6e5badc1c12094c376ab5eabfd6c25caabdda69e8ef2dc89ab33d1673339fa" />
+  <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
+  <link rel="manifest" href="site.webmanifest" />
+  <link rel="stylesheet" href="assets/css/style.css?v=bc743de5f3fd792470e5a2a431cb84ad52ec0969d4e522af4c5c7345268e0b44" />
+  <link rel="stylesheet" href="assets/css/public.css?v=d6df250e4182f6325e17d8182918439d2a84b41fe07c858eae8da683731ecfbe" />
+  <link rel="stylesheet" href="assets/css/home.css?v=238624db979794fc82bee38770b7dbcbe8375536b8ba3fb2e8c3cabc82036f67" />
 </head>
 <body data-page="home">
   <div id="site-header"></div>
@@ -29,7 +31,7 @@
   <main id="main-content" tabindex="-1">
     <section class="hero container" aria-labelledby="hero-catch">
       <div class="hero-inner">
-        <p class="hero-tagline" id="hero-tagline"><span>茨城県龍ケ崎市｜</span><span>メンズカット/縮毛矯正 /白髪ぼかし</span></p>
+        <p class="hero-tagline" id="hero-tagline"><span>茨城県龍ケ崎市｜</span><span>メンズカット / 縮毛矯正 / 白髪ぼかし</span></p>
         <h1 id="hero-catch"><span class="hero-name">ZER01</span> <span class="hero-category">barber/lounge</span></h1>
         <div class="hero-cta">
           <a class="btn btn-primary btn-lg" href="reserve.html"><span class="booking-active-only">空き時間を見る</span><span class="booking-paused-only">予約方法を見る</span></a>
@@ -43,16 +45,34 @@
       <figure class="hero-media" id="home-photo"><img class="hero-photo ph-photo-opt" src="assets/shop2.jpg" alt="ZER01の店内" width="1280" height="1061" fetchpriority="high" /></figure>
     </section>
 
+    <section class="home-facts container" id="home-facts" aria-label="サロンの基本情報"><dl class="facts-strip">
+      <div class="fact-item">
+        <dt><span class="fact-en" lang="en">HOURS</span><span>営業時間</span></dt>
+        <dd><strong>09:00–22:00</strong><span>最終受付 21:00・不定休</span></dd>
+      </div>
+      <div class="fact-item">
+        <dt><span class="fact-en" lang="en">STYLE</span><span>施術体制</span></dt>
+        <dd><strong>完全予約制</strong><span>1名専任・マンツーマン</span></dd>
+      </div>
+      <div class="fact-item">
+        <dt><span class="fact-en" lang="en">ACCESS</span><span>アクセス</span></dt>
+        <dd><strong>龍ケ崎市駅 車5分</strong><span>店舗前 駐車場2台</span></dd>
+      </div>
+      <div class="fact-item">
+        <dt><span class="fact-en" lang="en">CUT</span><span>カット目安</span></dt>
+        <dd><strong>¥6,900〜</strong><span>税込・指名料なし</span></dd>
+      </div></dl></section>
+
     <section class="home-intro container" aria-labelledby="about-title">
       <div><span class="section-label">ABOUT</span><h2 class="section-title" id="about-title">お店について</h2></div>
       <div><p class="hero-desc" id="hero-desc">ZER01 は毎日を簡単にカッコよくを基盤にフェードや白髪ぼかし、メンズ縮毛矯正、パーマまで幅広く対応するmen&#39;s専門サロンです。マンツーマン施術でお客様と丁寧に向き合い、年齢やライフスタイルに合わせた&quot;長く似合うスタイル&quot;をご提案。落ち着いた空間で、髪も気持ちも整う時間を提供します。</p></div>
     </section>
 
     <!-- お知らせ -->
-    <section class="container" style="margin-top:28px;">
+    <section class="container home-notice-section">
       <!-- 管理ページの「お知らせ」に文章を入れると、ここに出ます -->
-      <div class="notice is-info" id="shop-notice">
-        <span id="shop-notice-text">ネット予約は準備中です。ご予約については店舗へお問い合わせください。</span>
+      <div class="notice is-info" id="shop-notice" hidden>
+        <span id="shop-notice-text"></span>
       </div>
     </section>
 
@@ -277,8 +297,8 @@
 
     <!-- CTA -->
     <section class="section">
-      <div class="container-narrow" style="text-align:center;">
-        <h2 class="section-title" style="margin-bottom:24px;">ネット予約</h2>
+      <div class="container-narrow home-cta-box">
+        <h2 class="section-title">ネット予約</h2>
         <a class="btn btn-primary btn-lg" href="reserve.html"><span class="booking-active-only">空き時間を見る</span><span class="booking-paused-only">予約方法を見る</span></a>
         <p><a class="reservation-lookup-link" href="mypage.html">予約済みの方：確認・変更・キャンセル</a></p>
       </div>
@@ -289,7 +309,7 @@
 
   <script src="assets/js/data.js?v=71bca6db4ee9e3d4578691918a02eadec6e88198e6e825dcdd20d18370101d1e"></script>
 <script src="assets/js/published-menus.js?v=9128053ef54b80337eaafe418d80a039cb002f346a8c1ae2708ba29f36d2f586"></script>
-<script src="assets/js/common.js?v=dafcba8024c3c628622979f562bcc53ba9b28ea502d03b514f23356fc71e9d37"></script>
-  <script src="assets/js/pages.js?v=05b336709f58a09d19555d4987b47dc78e3845016fea65c927fdd4e46ecd7343"></script>
+<script src="assets/js/common.js?v=8af627bcec53924436ac336298da677a18b2474611d22f41aedf4e199a51bc51"></script>
+  <script src="assets/js/pages.js?v=96e905ae366474f81d5f4397e89596ee1e91474bab03dc9e5d786973cd655a84"></script>
 </body>
 </html>
