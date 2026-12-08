@@ -97,18 +97,23 @@ button {
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
-button:hover:not(:disabled) {
-  background: var(--portal-ink-hi);
-  border-color: var(--portal-ink-hi);
+button:active:not(:disabled) {
+  opacity: 0.85;
 }
 button.btn-secondary {
   background: #ffffff;
   color: var(--portal-ink);
   border-color: var(--portal-line);
 }
-button.btn-secondary:hover:not(:disabled) {
-  background: #efeae0;
-  border-color: var(--portal-ink);
+@media (hover: hover) {
+  button:hover:not(:disabled) {
+    background: var(--portal-ink-hi);
+    border-color: var(--portal-ink-hi);
+  }
+  button.btn-secondary:hover:not(:disabled) {
+    background: #efeae0;
+    border-color: var(--portal-ink);
+  }
 }
 button:disabled {
   color: #7c766d;
@@ -130,7 +135,9 @@ button:focus-visible, a:focus-visible {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.back-link:hover { color: var(--portal-ink); }
+@media (hover: hover) {
+  .back-link:hover { color: var(--portal-ink); }
+}
 #management-view {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
@@ -142,7 +149,7 @@ button:focus-visible, a:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 44px;
+  min-height: 48px;
   padding: 4px 16px;
   background: var(--portal-ink);
   color: #faf8f3;
@@ -169,16 +176,21 @@ button:focus-visible, a:focus-visible {
   white-space: nowrap;
 }
 .workspace-bar button {
-  min-height: 36px;
-  padding: 5px 12px;
+  min-height: 44px;
+  padding: 6px 14px;
   font-size: 12.5px;
   background: transparent;
   color: #faf8f3;
   border: 1px solid rgba(250, 248, 243, 0.42);
 }
-.workspace-bar button:hover:not(:disabled) {
-  background: rgba(250, 248, 243, 0.14);
-  border-color: #faf8f3;
+.workspace-bar button:focus-visible {
+  outline-color: #faf8f3;
+}
+@media (hover: hover) {
+  .workspace-bar button:hover:not(:disabled) {
+    background: rgba(250, 248, 243, 0.14);
+    border-color: #faf8f3;
+  }
 }
 #admin-frame {
   display: block;

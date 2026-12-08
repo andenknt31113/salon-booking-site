@@ -347,12 +347,17 @@ function render() {
    キャンセルすると、カードは「これからのご予約」から
    「過去・キャンセルのご予約」へ移ります。押した場所から消えるだけだと
    「効かなかった」とも「消えてしまった」とも読めるので、言葉で伝えます。 */
+function preferredScrollBehavior() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto' : 'smooth';
+}
+
 function showFlash(msg) {
   const el = $('#flash');
   if (!el) return;
   el.textContent = msg;
   el.style.display = 'block';
-  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
 }
 /* 次の手続きを始めるときは消します。
    1件目のキャンセルが通ったあと2件目が送れなかったのに、
@@ -602,7 +607,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!reservation) return;
     $('#lookup-code').value = code;
     $('#lookup-tel').value = reservation.customer?.tel || reservation.lookupTel || '';
-    $('#lookup-box').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('#lookup-box').scrollIntoView({ behavior: preferredScrollBehavior(), block: 'start' });
     if ($('#lookup-tel').value) await doLookup();
     else $('#lookup-tel').focus();
   });

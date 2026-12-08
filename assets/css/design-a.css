@@ -20,7 +20,9 @@ p { line-height: 1.95; }
 h1, h2, h3 { margin: 0; font-weight: 500; }
 section { scroll-margin-top: 24px; }
 summary { min-height: 44px; padding-block: 14px; line-height: 1.7; }
-summary:hover, a:hover { color: var(--accent); }
+@media (hover: hover) {
+  summary:hover, a:hover { color: var(--accent); }
+}
 details[open] > summary { margin-bottom: 12px; }
 .skip-link { position: absolute; top: -100px; padding: 16px; background: white; z-index: 5; }
 .skip-link:focus { top: 0; }

@@ -54,9 +54,9 @@ body {
      グリッドの列ごと画面外まで広がってしまう。anywhere は最小幅にも効く。 */
   overflow-wrap: anywhere;
 }
-/* 金額・予約番号は途中で折り返させない（¥19,800 が 2行に割れると読めない） */
+/* 金額・予約番号・カレンダー日付は途中で折り返させない（¥19,800 や 12/10 が 2行に割れると読めない） */
 .price-now, .menu-row-price, .price-list, .summary-total,
-.done-code, .booking-code, .header-tel {
+.done-code, .booking-code, .header-tel, .calendar .cal-date {
   overflow-wrap: normal;
   word-break: keep-all;
 }
@@ -197,9 +197,8 @@ table { border-collapse: collapse; width: 100%; }
    ============================================================ */
 .site-header {
   position: sticky; top: 0; z-index: 100;
-  background: rgba(241, 236, 224, .94);
+  background: var(--ground);
   border-bottom: 1px solid var(--line);
-  backdrop-filter: blur(10px);
 }
 .header-top { display: flex; align-items: center; gap: 20px; padding: 14px 0; }
 .brand { display: flex; align-items: center; gap: 13px; min-width: 0; }
@@ -220,7 +219,7 @@ table { border-collapse: collapse; width: 100%; }
 .header-tel { text-align: right; line-height: 1.3; }
 .header-tel span {
   display: block; font-family: var(--font-en);
-  font-size: 9.5px; color: var(--muted); letter-spacing: .18em; text-transform: uppercase;
+  font-size: 9.5px; color: var(--text-2); letter-spacing: .18em; text-transform: uppercase;
 }
 .header-tel strong { font-family: var(--font-en); font-size: 18px; letter-spacing: .04em; }
 
@@ -229,9 +228,12 @@ table { border-collapse: collapse; width: 100%; }
 .site-nav ul { display: flex; }
 .site-nav a {
   display: block; padding: 13px 18px; font-size: 13px; white-space: nowrap;
-  color: var(--text-2); border-bottom: 2px solid transparent; transition: .15s;
+  color: var(--text-2); border-bottom: 2px solid transparent;
+  transition: color .15s, background-color .15s, border-color .15s;
 }
-.site-nav a:hover { color: var(--accent); background: rgba(23, 20, 15, .04); }
+@media (hover: hover) {
+  .site-nav a:hover { color: var(--accent); background: rgba(23, 20, 15, .04); }
+}
 .site-nav a[aria-current="page"] { color: var(--accent); border-bottom-color: var(--accent); font-weight: 700; }
 
 /* ============================================================
@@ -241,17 +243,22 @@ table { border-collapse: collapse; width: 100%; }
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 13px 24px; border-radius: var(--radius);
   font-size: 14px; font-weight: 700; letter-spacing: .06em;
-  border: 1px solid transparent; transition: .18s; text-align: center; line-height: 1.4;
+  border: 1px solid transparent;
+  transition: color .18s, background-color .18s, border-color .18s, opacity .12s;
+  text-align: center; line-height: 1.4;
 }
 .btn-primary { background: var(--ink); color: var(--on-ink); }
-.btn-primary:hover { background: var(--accent); }
 .btn-dark { background: var(--ink); color: #FAF8F3; border-color: var(--ink); min-height: 44px; }
-.btn-dark:hover { background: var(--accent); border-color: var(--accent); color: #FAF8F3; }
 .btn-dark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .btn-outline { border-color: var(--accent); color: var(--accent); background: transparent; }
-.btn-outline:hover { background: var(--accent-soft); }
 .btn-ghost { border-color: var(--line); color: var(--text-2); background: transparent; }
-.btn-ghost:hover { border-color: var(--text-2); color: var(--text); }
+@media (hover: hover) {
+  .btn-primary:hover { background: var(--accent); }
+  .btn-dark:hover { background: var(--accent); border-color: var(--accent); color: #FAF8F3; }
+  .btn-outline:hover { background: var(--accent-soft); }
+  .btn-ghost:hover { border-color: var(--text-2); color: var(--text); }
+}
+.btn:active:not(:disabled) { opacity: .82; }
 .btn-lg { padding: 16px 34px; font-size: 15px; }
 .btn-sm { padding: 9px 16px; font-size: 12.5px; }
 .btn-block { display: flex; width: 100%; }
@@ -320,7 +327,9 @@ table { border-collapse: collapse; width: 100%; }
 /* 指で押せる高さを確保する。文字を大きくすると行間が空きすぎるので、
    見た目の間隔は負のマージンで戻す。 */
 .breadcrumb a { display: inline-block; padding: 9px 2px; margin: -9px 0; }
-.breadcrumb a:hover { color: var(--accent); }
+@media (hover: hover) {
+  .breadcrumb a:hover { color: var(--accent); }
+}
 
 /* ============================================================
    クーポン
@@ -366,9 +375,13 @@ table { border-collapse: collapse; width: 100%; }
 .admin-site-edit .tabs { margin-top: 12px; margin-bottom: 0; }
 .tab {
   padding: 9px 18px; border-radius: var(--radius); border: 1px solid var(--line);
-  background: transparent; font-size: 13px; color: var(--text-2); transition: .15s;
+  background: transparent; font-size: 13px; color: var(--text-2);
+  transition: border-color .15s, color .15s;
 }
-.tab:hover { border-color: var(--accent); color: var(--accent); }
+@media (hover: hover) {
+  .tab:hover { border-color: var(--accent); color: var(--accent); }
+}
+.tab:active { opacity: .82; }
 .tab[aria-selected="true"] { background: var(--ink); border-color: var(--ink); color: var(--on-ink); font-weight: 700; }
 
 .menu-group { margin-bottom: 40px; }
@@ -410,9 +423,11 @@ table { border-collapse: collapse; width: 100%; }
 .staff-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 20px; }
 .staff-card {
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-  overflow: hidden; transition: .2s; display: flex; flex-direction: column;
+  overflow: hidden; transition: border-color .2s; display: flex; flex-direction: column;
 }
-.staff-card:hover { border-color: var(--accent-dim); }
+@media (hover: hover) {
+  .staff-card:hover { border-color: var(--accent-dim); }
+}
 .avatar { aspect-ratio: 4 / 5; display: grid; place-items: center; position: relative; }
 .avatar-initial {
   font-family: var(--font-en); font-size: 44px; font-weight: 700;
@@ -499,9 +514,12 @@ table { border-collapse: collapse; width: 100%; }
 .selectable {
   display: block; width: 100%; text-align: left; background: var(--panel);
   border: 1px solid var(--line); border-radius: var(--radius); padding: 17px 19px;
-  transition: .15s; margin-bottom: 9px; position: relative; color: var(--text);
+  transition: border-color .15s, background-color .15s; margin-bottom: 9px; position: relative; color: var(--text);
 }
-.selectable:hover { border-color: var(--accent-dim); background: var(--panel-2); }
+@media (hover: hover) {
+  .selectable:hover { border-color: var(--accent-dim); background: var(--panel-2); }
+}
+.selectable:active { background: var(--panel-2); }
 .selectable.is-selected { border-color: var(--accent); background: var(--accent-soft); }
 .selectable.is-selected::after {
   content: "✓"; position: absolute; top: 13px; right: 15px; color: var(--accent); font-weight: 700;
@@ -529,24 +547,30 @@ table { border-collapse: collapse; width: 100%; }
 .calendar th, .calendar td { border: 1px solid var(--line-2); text-align: center; padding: 0; }
 .calendar thead th {
   position: sticky; top: 0; background: var(--panel-2); padding: 8px 4px; font-weight: 700;
-  min-width: 44px; z-index: 2;
+  min-width: 48px; z-index: 2;
 }
 .calendar thead th:first-child, .calendar tbody th {
   position: sticky; left: 0; background: var(--panel-2); z-index: 3; min-width: 58px;
 }
 .calendar thead th:first-child { z-index: 4; }
-.calendar .cal-date { display: block; font-family: var(--font-en); font-size: 14px; }
+.calendar .cal-date { display: block; font-family: var(--font-en); font-size: 14px; white-space: nowrap; }
 .calendar .cal-wd { display: block; font-size: 10px; color: var(--muted); }
 .calendar th.is-sat .cal-wd, .calendar th.is-sat .cal-date { color: #7FA3C4; }
 .calendar th.is-sun .cal-wd, .calendar th.is-sun .cal-date { color: #C4837F; }
 .calendar tbody th { font-family: var(--font-en); font-weight: 400; color: var(--text-2); padding: 6px; font-size: 12px; }
-.slot { display: block; width: 100%; min-width: 44px; height: 44px; font-size: 14px; color: var(--ok); transition: .12s; }
-.slot:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+.slot {
+  display: block; width: 100%; min-width: 44px; height: 44px; font-size: 14px; color: var(--ok);
+  transition: background-color .12s, color .12s;
+}
+@media (hover: hover) {
+  .slot:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+  .slot.is-selected:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); font-weight: 700; }
+}
+.slot:active:not(:disabled) { background: var(--accent-soft); }
 .slot:disabled { color: var(--off); cursor: default; }
 .slot.is-few { color: var(--warn); }
 /* 選択中はホバー指定より優先させる */
-.slot.is-selected,
-.slot.is-selected:hover:not(:disabled) { background: var(--ink); color: var(--on-ink); font-weight: 700; }
+.slot.is-selected { background: var(--ink); color: var(--on-ink); font-weight: 700; }
 .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 11.5px; color: var(--muted); margin-top: 14px; }
 .legend b { color: var(--ok); }
 .legend .few { color: var(--warn); }
@@ -562,7 +586,7 @@ table { border-collapse: collapse; width: 100%; }
   border-bottom: 1px solid var(--accent); margin-bottom: 15px; color: var(--accent);
 }
 .summary-row { display: flex; gap: 10px; font-size: 13px; padding: 9px 0; border-bottom: 1px solid var(--line-2); }
-.summary-row dt { color: var(--muted); flex: none; width: 66px; font-size: 11.5px; }
+.summary-row dt { color: var(--text-2); flex: none; width: 66px; font-size: 11.5px; }
 .summary-row dd { margin: 0; flex: 1; word-break: break-word; }
 .summary-total { display: flex; align-items: baseline; justify-content: space-between; margin-top: 18px; padding-top: 15px; border-top: 1px solid var(--accent); }
 .summary-total span { font-size: 12.5px; color: var(--text-2); }
@@ -596,7 +620,9 @@ body:not(.catalog-unverified) #catalog-status,
 .line-invite-title { font-size: 15px; font-weight: 700; margin-bottom: 8px; }
 .line-invite-text { font-size: 13px; color: var(--text-2); line-height: 1.8; margin-bottom: 16px; }
 .btn-line { background: #06C755; border: 1px solid #06C755; color: #fff; }
-.btn-line:hover { background: #05B34D; border-color: #05B34D; color: #fff; }
+@media (hover: hover) {
+  .btn-line:hover { background: #05B34D; border-color: #05B34D; color: #fff; }
+}
 
 /* 前回の入力を覚えておいたときのカード（2回目以降の方向け） */
 .saved-profile {
@@ -614,10 +640,12 @@ body:not(.catalog-unverified) #catalog-status,
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 15px;
 }
 .link-button {
-  background: none; border: none; padding: 10px 0; color: var(--muted);
+  background: none; border: none; padding: 10px 0; color: var(--text-2);
   font-size: 12.5px; text-decoration: underline; cursor: pointer;
 }
-.link-button:hover { color: var(--text); }
+@media (hover: hover) {
+  .link-button:hover { color: var(--text); }
+}
 .saved-profile-note { font-size: 11.5px; color: var(--muted); margin-top: 10px; line-height: 1.7; }
 
 /* フォーム */
@@ -627,17 +655,19 @@ body:not(.catalog-unverified) #catalog-status,
 .optional { color: var(--muted); border: 1px solid var(--line); font-size: 10px; padding: 2px 7px; margin-left: 8px; vertical-align: 2px; }
 .input, .select, .textarea {
   width: 100%; padding: 12px 13px; border: 1px solid var(--line); border-radius: var(--radius);
-  background: #FFFDF8; color: var(--text); transition: .15s; font-size: 16px; /* iOSの自動ズーム防止 */
+  background: #FFFDF8; color: var(--text); transition: border-color .15s, box-shadow .15s; font-size: 16px; /* iOSの自動ズーム防止 */
 }
 .input::placeholder, .textarea::placeholder { color: #A69C8B; }
 .input:focus, .select:focus, .textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.input:focus-visible, .select:focus-visible, .textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.input[type="date"]:focus-within, .input[type="time"]:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
 .textarea { min-height: 110px; resize: vertical; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 9px; }
 .radio-chip { position: relative; }
 .radio-chip input { position: absolute; opacity: 0; }
 .radio-chip span {
   display: block; padding: 10px 20px; border: 1px solid var(--line); border-radius: var(--radius);
-  font-size: 13px; transition: .15s; background: var(--panel); color: var(--text-2);
+  font-size: 13px; transition: border-color .15s, background-color .15s, color .15s; background: var(--panel); color: var(--text-2);
 }
 .radio-chip input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
 .radio-chip input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -662,7 +692,7 @@ body:not(.catalog-unverified) #catalog-status,
   padding: 14px 13px; border-bottom: 1px solid var(--line-2); font-size: 13.5px;
   text-align: left; vertical-align: top;
 }
-.confirm-table th { width: 130px; background: var(--panel); font-weight: 400; color: var(--muted); }
+.confirm-table th { width: 130px; background: var(--panel); font-weight: 400; color: var(--text-2); }
 
 /* 完了 */
 .done-box { text-align: center; padding: 54px 24px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
@@ -775,7 +805,9 @@ body:not(.catalog-unverified) #catalog-status,
   background: var(--accent-soft); color: var(--accent);
   border-left: 2px solid var(--accent);
 }
-.cal-book:hover { background: var(--accent); color: var(--on-ink); }
+@media (hover: hover) {
+  .cal-book:hover { background: var(--accent); color: var(--on-ink); }
+}
 /* 続きのマス。お名前を毎マス繰り返すと、何件入っているのか数えられません */
 .cal-book.is-cont { border-left-color: var(--accent-dim); }
 /* キャンセル済み。枠としては空いていますが、消してしまうと
@@ -793,7 +825,9 @@ body:not(.catalog-unverified) #catalog-status,
   font-size: 13px; line-height: 1.6; overflow-wrap: anywhere;
 }
 .customer-row::-webkit-details-marker { display: none; }
-.customer-row:hover { background: var(--panel-2); }
+@media (hover: hover) {
+  .customer-row:hover { background: var(--panel-2); }
+}
 .customer-row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .customer-row-name { min-width: 0; }
 .customer-row-name strong { font-size: 15px; }
@@ -882,7 +916,10 @@ body:not(.catalog-unverified) #catalog-status,
   border: 1px solid var(--line-2); border-radius: var(--radius);
   font: inherit; line-height: 1.2;
 }
-.ccal-day:hover { border-color: var(--accent-dim); }
+@media (hover: hover) {
+  .ccal-day:hover { border-color: var(--accent-dim); }
+}
+.ccal-day:active:not(:disabled) { opacity: .82; }
 .ccal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .ccal-n { font-size: 13px; font-weight: 700; }
 .ccal-mark { font-size: 11px; color: var(--muted); }
@@ -921,14 +958,16 @@ body:not(.catalog-unverified) #catalog-status,
   margin-left: auto; font-size: 11.5px; color: var(--on-ink); opacity: .72;
   text-decoration: underline; padding: 6px 0;
 }
-.admin-bar-link:hover { opacity: 1; }
+@media (hover: hover) {
+  .admin-bar-link:hover { opacity: 1; }
+}
 
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 26px; }
 .stat { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
 .stat span { font-size: 11.5px; color: var(--muted); display: block; letter-spacing: .06em; }
 .stat strong { font-family: var(--font-en); font-size: 26px; color: var(--accent); }
 .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
-.toolbar .input, .toolbar .select { width: auto; min-width: 160px; font-size: 13px; }
+.toolbar .input, .toolbar .select { width: auto; min-width: 160px; font-size: 16px; }
 
 /* ============================================================
    お知らせ
@@ -942,6 +981,14 @@ body:not(.catalog-unverified) #catalog-status,
 /* 送信できなかったときなど、読み飛ばされては困る案内 */
 .notice.is-warn { border-left-color: var(--danger); background: rgba(163, 53, 42, .06); }
 .notice b { flex: none; color: var(--text); }
+details.notice { display: block; }
+details.notice > summary {
+  cursor: pointer; font-weight: 700; color: var(--text);
+  min-height: 44px; padding: 11px 0; margin: -11px 0;
+  display: list-item; list-style-position: inside;
+}
+details.notice[open] > summary { margin-bottom: 4px; }
+details.notice > p { margin-top: 8px; line-height: 1.8; }
 
 /* ============================================================
    フッター
@@ -958,8 +1005,10 @@ body:not(.catalog-unverified) #catalog-status,
 /* フッターのリンクは指1本で押し分けられる高さにする。
    文字の高さ（15px前後）のままだと、隣の項目を押してしまう。 */
 .footer-grid li { margin-bottom: 0; }
-.footer-grid li a { display: block; padding: 10px 0; }
-.footer-grid a:hover { color: #F1ECE0; }
+.footer-grid li a { display: flex; align-items: center; min-height: 44px; padding: 10px 0; }
+@media (hover: hover) {
+  .footer-grid a:hover { color: #F1ECE0; }
+}
 .footer-brand { margin-bottom: 16px; }
 .site-footer .wm-name { color: var(--on-ink); }
 .site-footer .wm-sub { color: rgba(241, 236, 224, .55); }
@@ -1005,13 +1054,12 @@ body:not(.catalog-unverified) #catalog-status,
   .calendar-nav strong { font-size: 13px; text-align: center; }
   .footer-grid { grid-template-columns: 1fr; }
   .info-table th { width: 110px; }
-  .confirm-table th { width: 100px; }
+  .confirm-table th { width: 120px; padding-inline: 10px; white-space: nowrap; }
   .panel-actions { flex-direction: column-reverse; }
   .sp-cta {
     display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; gap: 10px;
     padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
-    background: rgba(241, 236, 224, .96); border-top: 1px solid var(--line);
-    backdrop-filter: blur(10px);
+    background: var(--ground); border-top: 1px solid var(--line);
   }
   .sp-cta .btn { flex: 1; padding: 14px 10px; }
   .sp-cta .btn-ghost { flex: 0 0 34%; }
@@ -1024,8 +1072,7 @@ body:not(.catalog-unverified) #catalog-status,
     display: flex; align-items: center; gap: 12px;
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 90;
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
-    background: rgba(241, 236, 224, .96); border-top: 1px solid var(--line);
-    backdrop-filter: blur(10px);
+    background: var(--ground); border-top: 1px solid var(--line);
   }
   .step-cta-info {
     flex: 1; min-width: 0; font-size: 12px; color: var(--muted); line-height: 1.5;
@@ -1112,9 +1159,11 @@ body:not(.catalog-unverified) #catalog-status,
   border-color: rgba(241, 236, 224, .7);
   color: var(--on-ink);
 }
-.hero.has-photo .btn-outline:hover {
-  border-color: var(--on-ink);
-  background: rgba(241, 236, 224, .12);
+@media (hover: hover) {
+  .hero.has-photo .btn-outline:hover {
+    border-color: var(--on-ink);
+    background: rgba(241, 236, 224, .12);
+  }
 }
 
 /* 地図へのボタン（サロン情報の下） */
@@ -1161,10 +1210,13 @@ textarea.input { resize: vertical; line-height: 1.8; }
   width: 100%; min-height: 62px; padding: 12px 13px;
   border: 0; border-bottom: 1px solid var(--line-2); border-left: 3px solid transparent;
   background: transparent; text-align: left; cursor: pointer;
-  font-family: inherit; color: var(--text); transition: .15s;
+  font-family: inherit; color: var(--text); transition: background-color .15s, border-color .15s;
 }
 .admin-list-body > .admin-row:last-child { border-bottom: 0; }
-.admin-row:hover { background: var(--accent-soft); }
+@media (hover: hover) {
+  .admin-row:hover { background: var(--accent-soft); }
+}
+.admin-row:active { background: var(--accent-soft); }
 /* いま開いている1件。どこを直しているのか、一覧を見れば分かるようにする */
 .admin-row.is-open {
   background: var(--accent-soft); border-left-color: var(--accent);
@@ -1180,7 +1232,7 @@ textarea.input { resize: vertical; line-height: 1.8; }
 }
 .admin-row-chev {
   flex: none; font-size: 20px; color: var(--muted); line-height: 1;
-  transition: .15s; transform-origin: 50% 50%;
+  transition: transform .15s, color .15s; transform-origin: 50% 50%;
 }
 
 /* 写真タブの見本。タイトルだけでは、どの写真か思い出せない */
@@ -1330,7 +1382,7 @@ body[data-page="mypage"] .breadcrumb a { color: var(--text-2); }
 @media (pointer: coarse) {
   /* カレンダーのマス。36pxだと、09:00と09:30を押し分けるのに神経を使います */
   .slot { height: 44px; font-size: 16px; }
-  .calendar thead th { min-width: 46px; }
+  .calendar thead th { min-width: 48px; }
   /* 「前の期間」「絞り込む」「日時を変更する」などの小さめのボタン */
   .btn-sm { min-height: 44px; }
   /* 同意チェック。ラベルを押しても入りますが、四角そのものも狙われます */
@@ -1342,7 +1394,9 @@ body[data-page="mypage"] .breadcrumb a { color: var(--text-2); }
 /* ステップ表示は押すと戻れます。そう見えないと、誰も押しません */
 .step { cursor: default; }
 .step.is-done { cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-.step.is-done:hover { background: var(--accent-soft); }
+@media (hover: hover) {
+  .step.is-done:hover { background: var(--accent-soft); }
+}
 
 /* カレンダーは画面より横に長く、7日ぶんしか見えません */
 .cal-hint {
@@ -1392,9 +1446,12 @@ body[data-page="mypage"] .breadcrumb a { color: var(--text-2); }
 .step1-jump a {
   display: inline-flex; align-items: center; min-height: 44px; padding: 8px 14px;
   border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel);
-  font-size: 12.5px; font-weight: 700; color: var(--text-2); transition: .15s;
+  font-size: 12.5px; font-weight: 700; color: var(--text-2);
+  transition: border-color .15s, color .15s, background-color .15s;
 }
-.step1-jump a:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) {
+  .step1-jump a:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+}
 .reserve-group-head {
   font-size: 14px; margin: 26px 0 10px; padding-left: 10px;
   border-left: 3px solid var(--accent); scroll-margin-top: 130px;
@@ -1580,7 +1637,9 @@ body[data-page="reviews"] .empty-state { color: var(--text-2); }
   padding: 8px 16px; border: 1px solid var(--accent); border-radius: var(--radius);
   font-size: 13px; font-weight: 700; color: var(--accent);
 }
-.page-jump a:hover { background: var(--accent-soft); }
+@media (hover: hover) {
+  .page-jump a:hover { background: var(--accent-soft); }
+}
 
 /* 店舗情報の電話番号。押せることが見た目で分かるようにします */
 .info-table a { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
@@ -1705,7 +1764,7 @@ body[data-page="reviews"] .empty-state { color: var(--text-2); }
 .num-link-row { display: flex; flex-wrap: wrap; gap: 8px; }
 /* 欄は読むだけです。中身は選べるようにしておきます
    （コピーが許可されない端末では、ここを長押しで写していただきます） */
-.num-link-row .input { flex: 1 1 100%; font-size: 12px; min-height: 44px; }
+.num-link-row .input { flex: 1 1 100%; font-size: 16px; min-height: 44px; }
 .num-link-row .btn { flex: 1 1 100%; }
 /* 押すところは指1本ぶんを必ず確保します。マウスのある画面でも同じにします。
    この画面を開くのは店主のスマホだけなので、小さくする理由がありません。 */

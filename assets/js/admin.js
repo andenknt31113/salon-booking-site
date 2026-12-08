@@ -703,6 +703,7 @@ function noteEditorHtml(r) {
       <details class="note-editor">
         <summary data-note-summary>${noteSummaryLabel(!!note)}</summary>
         <textarea class="note-input" data-note-input rows="3" maxlength="${NOTE_MAX}"
+          aria-label="施術メモ（次回への申し送り）"
           placeholder="次にご来店されたときに見たいことを書きます。お客様には表示されません。">${esc(note)}</textarea>
         <div class="note-actions">
           <button class="btn btn-ghost btn-sm" type="button" data-note-save="${code}">メモを保存</button>
@@ -2596,7 +2597,7 @@ function imageField(label, url, attrs, slot, mark = '', def = '') {
       <div class="image-picker">
         <div class="image-preview">${v ? `<img src="${esc(v)}" alt="" />` : '<span>写真なし</span>'}</div>
         <div class="image-picker-body">
-          <input class="input" type="text" value="${esc(v)}" placeholder="写真を選ぶと自動で入ります" ${attrs} />
+          <input class="input" type="text" value="${esc(v)}" aria-label="${esc(label)}の画像URL" placeholder="写真を選ぶと自動で入ります" ${attrs} />
           <div class="image-picker-actions">
             <label class="btn btn-outline btn-sm">
               写真を選ぶ

@@ -9,8 +9,12 @@ const RESERVE_SOURCE = readFileSync(new URL('../assets/js/reserve.js', import.me
 const MYPAGE_SOURCE = readFileSync(new URL('../assets/js/mypage.js', import.meta.url), 'utf8');
 const ADMIN_SOURCE = readFileSync(new URL('../assets/js/admin.js', import.meta.url), 'utf8');
 const STYLE_CSS = readFileSync(new URL('../assets/css/style.css', import.meta.url), 'utf8');
+const PUBLIC_CSS = readFileSync(new URL('../assets/css/public.css', import.meta.url), 'utf8');
+const ADMIN_DESIGN_CSS = readFileSync(new URL('../assets/css/admin-design.css', import.meta.url), 'utf8');
+const ADMIN_PORTAL_CSS = readFileSync(new URL('../assets/css/admin-portal.css', import.meta.url), 'utf8');
 const RESERVE_HTML = readFileSync(new URL('../reserve.html', import.meta.url), 'utf8');
 const MYPAGE_HTML = readFileSync(new URL('../mypage.html', import.meta.url), 'utf8');
+const ADMIN_HTML = readFileSync(new URL('../admin.html', import.meta.url), 'utf8');
 
 function createCommonContext({ pathname = '/salon-booking-site/', origin = 'https://andenknt31113.github.io', fetchImpl } = {}) {
   const appended = [];
@@ -380,4 +384,124 @@ test('reserve.js は再予約（複数メニュー・終了メニュー）の引
   assert.equal(banner.classList.has('is-warn'), true);
   assert.match(banner.innerHTML, /掲載が終了しているか、内容が変更されています/);
   assert.equal(banner.innerHTML.includes('data-next="2"'), false);
+});
+
+test('preferredScrollBehavior は prefers-reduced-motion に従い、#customer-form は単一行Enterとsubmitで確認画面へ進む', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/reserve.html' });
+  const listeners = new Map();
+  const fakeForm = {
+    name: { value: '', focus() {} },
+    kana: { value: '' },
+    tel: { value: '' },
+    email: { value: '' },
+    request: { value: '' },
+    agree: { checked: false },
+    querySelector: () => null,
+    addEventListener(type, fn) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    }
+  };
+  const fakeElements = {
+    '#customer-form': fakeForm,
+    '#saved-profile': { hidden: true },
+    '#h-step4': { textContent: '' },
+    '#profile-edit': { addEventListener() {} },
+    '#profile-clear': { addEventListener() {} }
+  };
+  const fieldNode = () => ({ hidden: false });
+  context.document.querySelector = selector => fakeElements[selector] || (selector.startsWith('[data-field=') ? fieldNode() : null);
+  context.matchMedia = query => ({ matches: query === '(prefers-reduced-motion: reduce)' });
+  loadReserve(context);
+
+  assert.equal(context.preferredScrollBehavior(), 'auto');
+  context.matchMedia = () => ({ matches: false });
+  assert.equal(context.preferredScrollBehavior(), 'smooth');
+
+  const steps = [];
+  context.goTo = step => steps.push(step);
+  context.initStep4();
+
+  // 単一行 input の Enter で STEP 5 へ進む（IME変換中と textarea は無視する）
+  let prevented = false;
+  for (const fn of listeners.get('keydown') || []) {
+    fn({ key: 'Enter', isComposing: false, target: { tagName: 'INPUT', type: 'text' }, preventDefault() { prevented = true; } });
+  }
+  assert.equal(prevented, true);
+  assert.deepEqual(steps, [5]);
+
+  prevented = false;
+  for (const fn of listeners.get('keydown') || []) {
+    fn({ key: 'Enter', isComposing: true, target: { tagName: 'INPUT', type: 'text' }, preventDefault() { prevented = true; } });
+    fn({ key: 'Enter', isComposing: false, target: { tagName: 'TEXTAREA', type: '' }, preventDefault() { prevented = true; } });
+    fn({ key: 'Enter', isComposing: false, target: { tagName: 'INPUT', type: 'checkbox' }, preventDefault() { prevented = true; } });
+  }
+  assert.equal(prevented, false);
+  assert.deepEqual(steps, [5]);
+
+  // form submit でも default を止めて STEP 5 へ進む
+  for (const fn of listeners.get('submit') || []) {
+    fn({ preventDefault() { prevented = true; } });
+  }
+  assert.equal(prevented, true);
+  assert.deepEqual(steps, [5, 5]);
+
+  // mypage.js でも prefers-reduced-motion に追従する
+  const mypageCtx = createCommonContext({ pathname: '/salon-booking-site/mypage.html' }).context;
+  mypageCtx.matchMedia = () => ({ matches: true });
+  vm.runInContext(MYPAGE_SOURCE, mypageCtx);
+  assert.equal(mypageCtx.preferredScrollBehavior(), 'auto');
+  mypageCtx.matchMedia = () => ({ matches: false });
+  assert.equal(mypageCtx.preferredScrollBehavior(), 'smooth');
+});
+
+test('admin.js の施術メモ欄と画像URL欄は固有の aria-label を出力する', () => {
+  const { context } = createCommonContext({ pathname: '/salon-booking-site/admin.html' });
+  vm.runInContext(ADMIN_SOURCE, context);
+  const noteHtml = context.noteEditorHtml({ code: 'LM-NOTE1', note: '次回は少し短め' });
+  assert.match(noteHtml, /<textarea[^>]*class="note-input"[^>]*aria-label="施術メモ（次回への申し送り）"/);
+
+  const imgHtml = context.imageField('トップ写真 "A"', 'assets/photos/hero.jpg', 'data-photo="hero"', 'hero');
+  assert.match(imgHtml, /<input class="input" type="text"[^>]*aria-label="トップ写真 &quot;A&quot;の画像URL"/);
+});
+
+test('モバイル予約・マイページ・管理画面のUX/a11y基盤ルールとライブリージョンが保たれる', () => {
+  // P0: カレンダー日付折返し防止・details.notice の block 化・reserve 限定 scroll-padding-bottom
+  assert.match(STYLE_CSS, /\.calendar\s+\.cal-date\s*\{[^}]*white-space:\s*nowrap/s);
+  assert.match(STYLE_CSS, /details\.notice\s*\{[^}]*display:\s*block/s);
+  assert.match(STYLE_CSS, /details\.notice\s*>\s*summary\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(PUBLIC_CSS, /html:has\(body\[data-page="reserve"\]\s+\.step-cta:not\(\[hidden\]\)\)\s*\{[^}]*scroll-padding-bottom:/s);
+  assert.match(PUBLIC_CSS, /@media\s*\(max-width:\s*720px\)\s*and\s*\(max-height:\s*480px\)\s*\{[^}]*body\[data-page="reserve"\]:has\(#customer-form\s*:focus\)\s+\.step-cta\s*\{[^}]*position:\s*static/s);
+
+  // P1/P2/P3: フォーカスリング復元・iOS自動ズーム防止16px・フッター44px・blur撤去・skip-link視覚隠蔽・管理タブARIA
+  assert.match(STYLE_CSS, /\.input:focus-visible,\s*\.select:focus-visible,\s*\.textarea:focus-visible\s*\{[^}]*outline:\s*2px solid/s);
+  assert.match(STYLE_CSS, /\.input\[type="date"\]:focus-within,\s*\.input\[type="time"\]:focus-within\s*\{[^}]*outline:\s*2px solid/s);
+  assert.match(STYLE_CSS, /\.toolbar\s+\.input,\s*\.toolbar\s+\.select\s*\{[^}]*font-size:\s*16px/s);
+  assert.match(STYLE_CSS, /\.num-link-row\s+\.input\s*\{[^}]*font-size:\s*16px/s);
+  assert.match(STYLE_CSS, /\.footer-grid\s+li\s+a\s*\{[^}]*min-height:\s*44px/s);
+  assert.equal(STYLE_CSS.includes('backdrop-filter'), false, 'style.css に backdrop-filter を残さない');
+  assert.match(PUBLIC_CSS, /\.skip-link:not\(:focus\):not\(:focus-visible\)\s*\{[^}]*clip-path:\s*inset\(50%\)/s);
+  assert.match(ADMIN_DESIGN_CSS, /:is\(\.input,\s*\.select,\s*\.textarea,\s*\.note-input\):focus-visible\s*\{[^}]*outline:\s*2px solid/s);
+  assert.match(ADMIN_DESIGN_CSS, /\.duration-chip\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(ADMIN_DESIGN_CSS, /\.admin-reservation-filters\s+\.admin-day-controls\s+\.input\s*\{[^}]*min-height:\s*44px;[^}]*font-size:\s*16px/s);
+  assert.match(ADMIN_DESIGN_CSS, /\.admin-reservation-filters\s+#filter-status\s*\{[^}]*min-height:\s*44px;[^}]*font-size:\s*16px/s);
+  assert.match(ADMIN_PORTAL_CSS, /\.workspace-bar\s+button\s*\{[^}]*min-height:\s*44px/s);
+  assert.match(ADMIN_PORTAL_CSS, /\.workspace-bar\s+button:focus-visible\s*\{[^}]*outline-color:\s*#faf8f3/s);
+  assert.match(ADMIN_HTML, /<div class="tabs" role="tablist" aria-label="予約とお客様の管理">/);
+  assert.match(ADMIN_HTML, /<button class="tab" type="button" role="tab" data-pane="reserve" aria-selected="true">/);
+  assert.match(ADMIN_HTML, /id="reserve-view" role="tablist"/);
+  assert.match(ADMIN_HTML, /id="numbers-month" role="tablist"/);
+  assert.equal(ADMIN_HTML.includes('🔔'), false, '管理画面の通知アイコンに絵文字を残さない');
+  assert.match(ADMIN_HTML, /class="admin-bell-icon"[^>]*aria-hidden="true"/);
+
+  // ライブリージョン（読込・送信・完了・エラー通知）
+  assert.match(RESERVE_HTML, /id="cal-status"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(RESERVE_HTML, /id="sending-note"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(MYPAGE_HTML, /id="flash"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(ADMIN_HTML, /id="ab-error"[^>]*role="alert"/);
+  assert.match(ADMIN_HTML, /id="add-result"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(ADMIN_HTML, /id="save-error"[^>]*role="alert"/);
+  assert.match(ADMIN_HTML, /id="save-ok"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(RESERVE_SOURCE, /status\.classList\.add\('is-warn'\)/);
+  assert.match(RESERVE_SOURCE, /status\.setAttribute\('role',\s*'alert'\)/);
 });

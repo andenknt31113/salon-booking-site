@@ -693,6 +693,11 @@ function refreshFieldError(input) {
   if (check) setFieldError(field, !check(readForm()[key]));
 }
 
+function preferredScrollBehavior() {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? 'auto' : 'smooth';
+}
+
 function validateForm(showErrors = true) {
   tidyForm();
   const c = readForm();
@@ -710,7 +715,7 @@ function validateForm(showErrors = true) {
     // 覚えてある内容を畳んで隠しているときに不備が見つかったら、
     // 直せるように入力欄を開いてから案内する
     if (firstInvalid.hidden) showProfileForm();
-    firstInvalid.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    firstInvalid.scrollIntoView({ behavior: preferredScrollBehavior(), block: 'center' });
     const input = firstInvalid.querySelector('input, textarea');
     if (input) input.focus({ preventScroll: true });
   }
@@ -785,6 +790,19 @@ function initStep4() {
     state.customer = readForm();
     saveDraft();
     refreshFieldError(e.target);
+  });
+  // 単一行の入力欄で Enter / キーボード確定を押したときに確認画面へ進める
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    if (!submitting) goTo(5);
+  });
+  form.addEventListener('keydown', e => {
+    if (e.key !== 'Enter' || e.isComposing) return;
+    const t = e.target;
+    if (t && t.tagName === 'INPUT' && t.type !== 'checkbox' && t.type !== 'radio') {
+      e.preventDefault();
+      if (!submitting) goTo(5);
+    }
   });
 }
 
@@ -1207,7 +1225,7 @@ async function submitReservation() {
   state.step = 6;
   renderStep();
   setSubmitting(false);
-  window.scrollTo({ top: 0, behavior: 'smooth' });
+  window.scrollTo({ top: 0, behavior: preferredScrollBehavior() });
 }
 
 /* ---------- 完了画面のあとの案内 ----------
@@ -1624,7 +1642,12 @@ document.addEventListener('DOMContentLoaded', () => {
   catalogReady.then(source => {
     document.body.classList.remove('catalog-preview');
     if (SALON.reservationEndpoint && source !== 'sheet') {
-      setHtml($('#catalog-status'), '最新のメニューと受付条件を確認できません。日時の選択へは進めません。もう一度確認するか、店舗へお問い合わせください。'
+      const status = $('#catalog-status');
+      if (status) {
+        status.classList.add('is-warn');
+        status.setAttribute('role', 'alert');
+      }
+      setHtml(status, '最新のメニューと受付条件を確認できません。日時の選択へは進めません。もう一度確認するか、店舗へお問い合わせください。'
         + ' <button class="btn btn-outline btn-sm" type="button" data-catalog-retry>もう一度確認する</button>'
         + (SALON.tel ? ` <a href="tel:${esc(SALON.tel.replace(/-/g, ''))}">店舗へ電話する</a>` : ''));
       return;

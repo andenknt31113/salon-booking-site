@@ -43,7 +43,7 @@ function showAdmin(result) {
   managementView.hidden = false;
   document.documentElement.classList.add('is-managing');
   document.querySelector('#account-label').textContent = user.email || '管理者';
-  frame.src = 'admin.html?design=a&google=1&v=20261127-admin-ux';
+  frame.src = 'admin.html?design=a&google=1&v=20261208-ux-unslop';
 }
 
 async function post(body, signal) {

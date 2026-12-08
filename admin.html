@@ -14,9 +14,9 @@
     }
   </script>
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
-  <link rel="stylesheet" href="assets/css/style.css?v=20261127-admin-ux" />
-  <link rel="stylesheet" href="assets/css/admin-design.css?v=20261127-admin-ux" />
-  <script src="assets/js/admin-design.js?v=20261127-admin-ux"></script>
+  <link rel="stylesheet" href="assets/css/style.css?v=20261208-ux-unslop" />
+  <link rel="stylesheet" href="assets/css/admin-design.css?v=20261208-ux-unslop" />
+  <script src="assets/js/admin-design.js?v=20261208-ux-unslop"></script>
 </head>
 <body data-page="admin">
   <div id="site-header"></div>
@@ -27,7 +27,7 @@
         <span>管理画面の比較</span>
         <button type="button" data-admin-design-choice="current" aria-pressed="true">従来版</button>
         <button type="button" data-admin-design-choice="a" aria-pressed="false">A案</button>
-        <a href="design-a.html">A案のサイトを見る ↗</a>
+        <a href="design-a.html">A案のサイトを見る</a>
       </div>
       <p>見た目だけを切り替えます。ログイン後の登録・保存は、どちらも同じ台帳に反映されます。</p>
       <details>
@@ -85,7 +85,7 @@
       <div class="container">
 
         <details id="booking-notifications" class="admin-site-edit" data-poll-ms="60000">
-          <summary><span aria-hidden="true">🔔</span> 予約の通知 <span id="notification-count" role="status">未読0件</span> <span id="notification-health" role="status" hidden></span></summary>
+          <summary><svg class="admin-bell-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg> 予約の通知 <span id="notification-count" role="status">未読0件</span> <span id="notification-health" role="status" hidden></span></summary>
           <p>この画面を開いている間、1分ごとに変更を確認します。予定表と書きかけの内容は自動で書き換えません。通知はこの画面を開いてからの差分で、閉じると消えます。</p>
           <p id="notification-status" role="status"></p>
           <button class="btn btn-outline btn-sm" id="notification-check" type="button">今すぐ確認</button>
@@ -94,22 +94,24 @@
         </details>
 
         <div id="admin-tabs">
-          <div class="tabs" aria-label="予約とお客様の管理">
-          <button class="tab" type="button" data-pane="reserve" aria-selected="true">予約一覧</button>
-          <button class="tab" type="button" data-pane="customers" aria-selected="false">お客様</button>
-          <button class="tab" type="button" data-pane="numbers" aria-selected="false">数字</button>
-          <button class="tab" type="button" data-pane="closed" aria-selected="false">休業日</button>
+          <div class="tabs" role="tablist" aria-label="予約とお客様の管理">
+          <button class="tab" type="button" role="tab" data-pane="reserve" aria-selected="true">予約一覧</button>
+          <button class="tab" type="button" role="tab" data-pane="customers" aria-selected="false">お客様</button>
+          <button class="tab" type="button" role="tab" data-pane="numbers" aria-selected="false">数字</button>
+          <button class="tab" type="button" role="tab" data-pane="closed" aria-selected="false">休業日</button>
           </div>
           <details id="site-edit-tabs" class="admin-site-edit">
             <summary>サイトの編集・設定</summary>
-            <div class="tabs" aria-label="サイトの編集">
-          <button class="tab" type="button" data-pane="menus" aria-selected="false">単品メニュー</button>
-          <button class="tab" type="button" data-pane="coupons" aria-selected="false">おすすめメニュー</button>
-          <button class="tab" type="button" data-pane="styles" aria-selected="false">写真</button>
-          <button class="tab" type="button" data-pane="reviews" aria-selected="false">口コミ</button>
-          <button class="tab" type="button" data-pane="settings" aria-selected="false">店舗情報</button>
-          <button class="btn btn-ghost btn-sm" type="button" id="forget-device"
-                  style="margin-left:auto;">この端末の記憶を消す</button>
+            <div class="site-edit-tabs-row">
+            <div class="tabs" role="tablist" aria-label="サイトの編集">
+          <button class="tab" type="button" role="tab" data-pane="menus" aria-selected="false">単品メニュー</button>
+          <button class="tab" type="button" role="tab" data-pane="coupons" aria-selected="false">おすすめメニュー</button>
+          <button class="tab" type="button" role="tab" data-pane="styles" aria-selected="false">写真</button>
+          <button class="tab" type="button" role="tab" data-pane="reviews" aria-selected="false">口コミ</button>
+          <button class="tab" type="button" role="tab" data-pane="settings" aria-selected="false">店舗情報</button>
+            </div>
+            <button class="btn btn-ghost btn-sm" type="button" id="forget-device"
+                    style="margin-left:auto;">この端末の記憶を消す</button>
             </div>
           </details>
         </div>
@@ -125,9 +127,9 @@
           <div class="admin-reserve-controls">
           <button class="btn btn-outline btn-sm" type="button" id="refresh-reservations">最新の予定を読み込む</button>
           <!-- 予定の見せ方。既定は一覧です（理由は admin.js の reserveView に書いています） -->
-          <div class="view-switch" id="reserve-view" role="group" aria-label="予定の見せ方">
-            <button class="tab" type="button" data-view="list" aria-selected="true">一覧</button>
-            <button class="tab" type="button" data-view="calendar" aria-selected="false">カレンダー</button>
+          <div class="view-switch" id="reserve-view" role="tablist" aria-label="予定の見せ方">
+            <button class="tab" type="button" role="tab" data-view="list" aria-selected="true">一覧</button>
+            <button class="tab" type="button" role="tab" data-view="calendar" aria-selected="false">カレンダー</button>
           </div>
           </div>
 
@@ -209,7 +211,7 @@
               <input class="input" type="text" id="ab-memo" placeholder="電話で受付。前回より短め希望" />
             </label>
             </fieldset>
-            <p class="field-error" id="ab-error"></p>
+            <p class="field-error" id="ab-error" role="alert"></p>
             <button class="btn btn-outline btn-sm" type="button" id="ab-check" hidden>前の電話受付の登録結果を確認</button>
             <div style="display:flex;gap:10px;margin-top:14px;">
               <button class="btn btn-ghost btn-sm" type="button" id="ab-cancel">やめる</button>
@@ -219,7 +221,7 @@
 
           <!-- 電話予約を入れた結果。ページ末尾の保存メッセージは予約カードの下に
                埋もれてしまい、スマホでは画面に入りません -->
-          <p class="notice is-info" id="add-result" hidden></p>
+          <p class="notice is-info" id="add-result" role="status" aria-live="polite" hidden></p>
 
           <!-- カレンダー表示。お客様向けの空席カレンダー（reserve.html）と同じ
                「横＝日付／縦＝時間」のマス目です。出すものだけが違い、
@@ -283,9 +285,9 @@
             <b>ご来店日</b>でその月に数えています。台帳にある分だけなので、
             ホットペッパー経由のご予約は、ここには入っていません。
           </p>
-          <div class="view-switch" id="numbers-month" role="group" aria-label="どの月を見るか">
-            <button class="tab" type="button" data-month="0" aria-selected="true">今月</button>
-            <button class="tab" type="button" data-month="-1" aria-selected="false">先月</button>
+          <div class="view-switch" id="numbers-month" role="tablist" aria-label="どの月を見るか">
+            <button class="tab" type="button" role="tab" data-month="0" aria-selected="true">今月</button>
+            <button class="tab" type="button" role="tab" data-month="-1" aria-selected="false">先月</button>
           </div>
           <div id="numbers-body"></div>
         </div>
@@ -409,20 +411,20 @@
         </div>
 
         <div class="stat-grid" id="stats" aria-label="台帳の集計"></div>
-        <p class="field-error" id="save-error" style="margin-top:16px;"></p>
-        <p id="save-ok" style="display:none;color:var(--ok);font-weight:700;font-size:13px;margin-top:16px;"></p>
+        <p class="field-error" id="save-error" role="alert" style="margin-top:16px;"></p>
+        <p id="save-ok" role="status" aria-live="polite" style="display:none;color:var(--ok);font-weight:700;font-size:13px;margin-top:16px;"></p>
       </div>
     </section>
   </main>
 
   <div id="site-footer"></div>
 
-  <script src="assets/js/data.js?v=20261127-admin-ux"></script>
-  <script src="assets/js/common.js?v=20261127-admin-ux"></script>
-  <script src="assets/js/admin-data.js?v=20261127-admin-ux"></script>
-  <script src="assets/js/admin.js?v=20261127-admin-ux"></script>
-  <script src="assets/js/admin-publication.js?v=20261127-admin-ux"></script>
-  <script src="assets/js/admin-notifications.js?v=20261127-admin-ux"></script>
-  <script src="assets/js/admin-google-bridge.js?v=20261127-admin-ux"></script>
+  <script src="assets/js/data.js?v=20261208-ux-unslop"></script>
+  <script src="assets/js/common.js?v=20261208-ux-unslop"></script>
+  <script src="assets/js/admin-data.js?v=20261208-ux-unslop"></script>
+  <script src="assets/js/admin.js?v=20261208-ux-unslop"></script>
+  <script src="assets/js/admin-publication.js?v=20261208-ux-unslop"></script>
+  <script src="assets/js/admin-notifications.js?v=20261208-ux-unslop"></script>
+  <script src="assets/js/admin-google-bridge.js?v=20261208-ux-unslop"></script>
 </body>
 </html>

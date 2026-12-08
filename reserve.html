@@ -21,8 +21,8 @@
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
   <link rel="manifest" href="site.webmanifest" />
-  <link rel="stylesheet" href="assets/css/style.css?v=bc743de5f3fd792470e5a2a431cb84ad52ec0969d4e522af4c5c7345268e0b44" />
-  <link rel="stylesheet" href="assets/css/public.css?v=d6df250e4182f6325e17d8182918439d2a84b41fe07c858eae8da683731ecfbe" />
+  <link rel="stylesheet" href="assets/css/style.css?v=0e7664ace2bb78fefe8e21274b8c5644fcd6f16fa4dc42336b860f241f74e606" />
+  <link rel="stylesheet" href="assets/css/public.css?v=c5ce4e2791c5bbe9b9546479bf63fd56ad58cee5aa27a93f9d9034383a9dc76c" />
 </head>
 <body data-page="reserve" class="catalog-unverified">
   <div id="site-header"></div>
@@ -111,7 +111,7 @@
 
               <!-- 他のお客様の予約状況を取りにいっているあいだの表示。
                    出さないと、古い空き状況を最新だと思って選ばれます -->
-              <p class="cal-status" id="cal-status" hidden>最新の空き状況を確認しています…</p>
+              <p class="cal-status" id="cal-status" role="status" aria-live="polite" hidden>最新の空き状況を確認しています…</p>
 
               <div class="calendar-scroll">
                 <table class="calendar" id="calendar">
@@ -217,7 +217,7 @@
               <!-- 送信中であることを、ボタンの文字以外にも出します。
                    電波の細い場所では応答まで数秒かかり、そのあいだボタンが
                    画面の外にあると、何も起きていないように見えます -->
-              <p class="sending-note" id="sending-note" hidden>
+              <p class="sending-note" id="sending-note" role="status" aria-live="polite" hidden>
                 店舗へ送信しています。この画面を閉じずに、少々お待ちください。
               </p>
               <div class="panel-actions">
@@ -298,6 +298,6 @@
 <script src="assets/js/published-menus.js?v=9128053ef54b80337eaafe418d80a039cb002f346a8c1ae2708ba29f36d2f586"></script>
   <script src="assets/js/public-read.js?v=c2b0146919f699a3654dcea3b34516af118847275b7b30779a5bef64493d859a"></script>
 <script src="assets/js/common.js?v=8af627bcec53924436ac336298da677a18b2474611d22f41aedf4e199a51bc51"></script>
-  <script src="assets/js/reserve.js?v=89f3fcd55cceebf992a6a74a03c330125a46d01f9b84e46ee7de3f0d65e9e19c"></script>
+  <script src="assets/js/reserve.js?v=3f9d9e602fc574a7e8592df7d5458ca52d383c080c542b07001b58ac5880655a"></script>
 </body>
 </html>
