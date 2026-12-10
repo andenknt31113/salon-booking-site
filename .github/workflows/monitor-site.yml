@@ -35,3 +35,5 @@ jobs:
         env:
           # リポジトリ変数を true にした場合だけ、予約の受け口へ読取を一回送る。未設定なら送らない。
           MONITOR_BACKEND_READ: ${{ vars.MONITOR_BACKEND_READ }}
+          # 既知の一時転送先オリジン（https://...）を明示許可するときだけ設定する。未設定なら別オリジン転送を拒否する。
+          MONITOR_ALLOWED_REDIRECT_ORIGIN: ${{ vars.MONITOR_ALLOWED_REDIRECT_ORIGIN }}

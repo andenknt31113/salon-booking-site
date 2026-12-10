@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
-import { assetUrls, EXTRA_PAGES, MAX_ATTEMPTS, PRIVATE_PATHS, runMonitor, sitemapUrls } from '../tools/monitor-site.mjs';
+import { assetUrls, EXTRA_PAGES, MAX_ATTEMPTS, parseAllowedRedirectOrigins, PRIVATE_PATHS, runMonitor, sitemapUrls } from '../tools/monitor-site.mjs';
 
 const BASE = 'https://monitor.invalid/site/';
 const ENDPOINT = 'https://script.google.com/macros/s/FIXTURE_MONITOR/exec';
@@ -135,12 +135,76 @@ test('別ドメインへの転送（GitHub User PagesのCNAME連鎖など）やH
   assert.equal(sameOrigin.backend, 'ok');
 });
 
+test('明示許可したHTTPSオリジンへの同一パス転送だけ許容し、未許可オリジンや別パス転送は拒否する', async () => {
+  assert.deepEqual(parseAllowedRedirectOrigins(''), []);
+  assert.deepEqual(parseAllowedRedirectOrigins(' https://alias.invalid , https://mirror.invalid/ '), [
+    'https://alias.invalid',
+    'https://mirror.invalid'
+  ]);
+  assert.throws(() => parseAllowedRedirectOrigins('http://alias.invalid'));
+  assert.throws(() => parseAllowedRedirectOrigins('https://alias.invalid/subpath'));
+
+  const ALIAS = 'https://alias.invalid/site/';
+  const redirectedRoutes = {
+    [BASE]: [200, PAGE, ALIAS],
+    [BASE + 'reserve.html']: [200, PAGE, ALIAS + 'reserve.html'],
+    [BASE + 'assets/css/style.css?v=1']: [200, 'body{}', ALIAS + 'assets/css/style.css?v=1'],
+    [BASE + 'assets/js/data.js?v=2']: [200, DATA, ALIAS + 'assets/js/data.js?v=2']
+  };
+  for (const name of EXTRA_PAGES) redirectedRoutes[BASE + name] = [200, PAGE, ALIAS + name];
+  for (const path of PRIVATE_PATHS) redirectedRoutes[BASE + path] = [404, 'not found', ALIAS + path];
+
+  const allowed = await runMonitor({
+    ...site(redirectedRoutes),
+    sitemapXml: SITEMAP,
+    wait,
+    checkBackend: true,
+    allowedRedirectOrigins: ['https://alias.invalid']
+  });
+  assert.deepEqual(allowed, {
+    ok: true,
+    pages: 2 + EXTRA_PAGES.length,
+    assets: 2,
+    privatePaths: PRIVATE_PATHS.length,
+    backend: 'ok',
+    failures: []
+  });
+
+  const wrongPath = await runMonitor({
+    ...site({ ...redirectedRoutes, [BASE]: [200, PAGE, 'https://alias.invalid/'] }),
+    sitemapXml: SITEMAP,
+    wait,
+    allowedRedirectOrigins: ['https://alias.invalid']
+  });
+  assert.equal(wrongPath.ok, false);
+  assert.deepEqual(wrongPath.failures, [{ target: BASE, reason: 'cross-origin-redirect' }]);
+
+  const unknownOrigin = await runMonitor({
+    ...site({ ...redirectedRoutes, [BASE + 'reserve.html']: [200, PAGE, 'https://evil.invalid/site/reserve.html'] }),
+    sitemapXml: SITEMAP,
+    wait,
+    allowedRedirectOrigins: ['https://alias.invalid']
+  });
+  assert.equal(unknownOrigin.ok, false);
+  assert.deepEqual(unknownOrigin.failures, [{ target: BASE + 'reserve.html', reason: 'cross-origin-redirect' }]);
+
+  const downgraded = await runMonitor({
+    ...site({ ...redirectedRoutes, [BASE]: [200, PAGE, 'http://alias.invalid/site/'] }),
+    sitemapXml: SITEMAP,
+    wait,
+    allowedRedirectOrigins: ['https://alias.invalid']
+  });
+  assert.equal(downgraded.ok, false);
+  assert.deepEqual(downgraded.failures, [{ target: BASE, reason: 'downgraded-to-http' }]);
+});
+
 test('監視workflowは読取権限だけで、受け口の確認を既定で送らない', async () => {
   const workflow = await readFile(new URL('../.github/workflows/monitor-site.yml', import.meta.url), 'utf8');
   assert.match(workflow, /^permissions:\n  contents: read$/m);
   assert.doesNotMatch(workflow, /contents: write|pages: write|write-all/);
   assert.match(workflow, /^    - cron: /m);
   assert.match(workflow, /MONITOR_BACKEND_READ: \$\{\{ vars\.MONITOR_BACKEND_READ }}/);
+  assert.match(workflow, /MONITOR_ALLOWED_REDIRECT_ORIGIN: \$\{\{ vars\.MONITOR_ALLOWED_REDIRECT_ORIGIN }}/);
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /uses: [^\n@]+@v\d/, 'actionは他のworkflowと同じく固定の版を使う');
 });

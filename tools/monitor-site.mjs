@@ -22,6 +22,27 @@ export const EXTRA_PAGES = Object.freeze(['mypage.html', 'admin-google.html']);
 const ENDPOINT_PATTERN = /^https:\/\/script\.google\.com\/macros\/s\/[^/?#]+\/exec$/;
 const BACKEND_HOSTS = Object.freeze(['script.google.com', 'script.googleusercontent.com']);
 
+export function parseAllowedRedirectOrigins(raw = '') {
+  if (!raw || !String(raw).trim()) return [];
+  const origins = [];
+  for (const part of String(raw).split(',')) {
+    const value = part.trim();
+    if (!value) continue;
+    let parsed;
+    try {
+      parsed = new URL(value);
+    } catch {
+      throw new Error(`Invalid allowed redirect origin: ${value}`);
+    }
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password
+      || (parsed.pathname && parsed.pathname !== '/') || parsed.search || parsed.hash) {
+      throw new Error(`Allowed redirect origin must be an https origin without path/query/hash: ${value}`);
+    }
+    if (!origins.includes(parsed.origin)) origins.push(parsed.origin);
+  }
+  return origins;
+}
+
 export function sitemapUrls(xml) {
   return [...xml.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/g)].map(match => match[1]);
 }
@@ -36,7 +57,7 @@ export function assetUrls(html, pageUrl) {
   return [...urls];
 }
 
-function redirectMismatchReason(requestedUrl, finalUrl, allowedHosts = null) {
+function redirectMismatchReason(requestedUrl, finalUrl, allowedHosts = null, allowedOrigins = []) {
   if (!finalUrl) return '';
   let requested;
   let resolved;
@@ -50,7 +71,13 @@ function redirectMismatchReason(requestedUrl, finalUrl, allowedHosts = null) {
   if (allowedHosts) {
     return allowedHosts.includes(resolved.hostname) ? '' : 'cross-origin-redirect';
   }
-  return resolved.origin === requested.origin ? '' : 'cross-origin-redirect';
+  if (resolved.origin === requested.origin) return '';
+  if (allowedOrigins.includes(resolved.origin)) {
+    const samePath = resolved.pathname === requested.pathname
+      || (requested.pathname.endsWith('/') && resolved.pathname === `${requested.pathname}index.html`);
+    if (samePath && resolved.search === requested.search) return '';
+  }
+  return 'cross-origin-redirect';
 }
 
 async function attempt(fetchImpl, url, options, timeoutMs, wait) {
@@ -71,7 +98,11 @@ async function attempt(fetchImpl, url, options, timeoutMs, wait) {
 }
 
 export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend = false,
+  allowedRedirectOrigins = [],
   wait = ms => new Promise(resolve => setTimeout(resolve, ms)) }) {
+  const normalizedAllowedOrigins = Array.isArray(allowedRedirectOrigins)
+    ? parseAllowedRedirectOrigins(allowedRedirectOrigins.join(','))
+    : parseAllowedRedirectOrigins(allowedRedirectOrigins);
   const failures = [];
   const fail = (target, reason) => failures.push({ target, reason });
   const pages = sitemapUrls(sitemapXml);
@@ -86,7 +117,7 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
   let dataSource = '';
   for (const url of pages) {
     const result = await attempt(fetchImpl, url, {}, PAGE_TIMEOUT_MS, wait);
-    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl) : '';
+    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl, null, normalizedAllowedOrigins) : '';
     if (redirectProblem) { fail(url, redirectProblem); continue; }
     if (result.status !== 200) { fail(url, result.error || 'http-' + result.status); continue; }
     if (result.body.length < MIN_PAGE_BYTES || !/<\/html>\s*$/i.test(result.body)) { fail(url, 'incomplete-html'); continue; }
@@ -94,7 +125,7 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
   }
   for (const url of assets) {
     const result = await attempt(fetchImpl, url, {}, PAGE_TIMEOUT_MS, wait);
-    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl) : '';
+    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl, null, normalizedAllowedOrigins) : '';
     if (redirectProblem) { fail(url, redirectProblem); continue; }
     if (result.status !== 200) fail(url, result.error || 'http-' + result.status);
     else if (!result.body.length) fail(url, 'empty-asset');
@@ -103,7 +134,7 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
   for (const path of PRIVATE_PATHS) {
     const url = new URL(path, base).href;
     const result = await attempt(fetchImpl, url, {}, PAGE_TIMEOUT_MS, wait);
-    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl) : '';
+    const redirectProblem = !result.error ? redirectMismatchReason(url, result.finalUrl, null, normalizedAllowedOrigins) : '';
     if (redirectProblem) { fail(url, redirectProblem); continue; }
     if (result.status === 200) fail(url, 'private-file-exposed');
     else if (result.status !== 404) fail(url, result.error || 'http-' + result.status);
@@ -133,7 +164,8 @@ export async function runMonitor({ fetchImpl = fetch, sitemapXml, checkBackend =
 const invokedPath = process.argv[1] ? await realpath(process.argv[1]).catch(() => '') : '';
 if (fileURLToPath(import.meta.url) === invokedPath) {
   const summary = await runMonitor({ sitemapXml: await readFile(new URL('sitemap.xml', ROOT), 'utf8'),
-    checkBackend: process.env.MONITOR_BACKEND_READ === 'true' });
+    checkBackend: process.env.MONITOR_BACKEND_READ === 'true',
+    allowedRedirectOrigins: parseAllowedRedirectOrigins(process.env.MONITOR_ALLOWED_REDIRECT_ORIGIN) });
   console.log(JSON.stringify(summary, null, 2));
   if (!summary.ok) process.exitCode = 1;
 }

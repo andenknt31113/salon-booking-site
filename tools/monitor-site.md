@@ -41,6 +41,13 @@ node --test test/monitor-site.mjs
 MONITOR_BACKEND_READ=true node tools/monitor-site.mjs
 ```
 
+## 既知の一時転送先を許可する場合
+
+既定では、`sitemap.xml`と異なるオリジンへの転送はすべて失敗（`cross-origin-redirect`）にします。GitHub User Pages の CNAME 連鎖などで一時的に別オリジンへ転送されている間だけ監視を継続したい場合は、リポジトリ変数または環境変数 `MONITOR_ALLOWED_REDIRECT_ORIGIN` に転送先オリジン（`https://example.com`、カンマ区切り可）を設定します。
+
+- 許可されるのは「HTTPS を維持し、転送先のパスとクエリが元のURLと一致する」場合だけです。未知のドメインへの転送・別パスへの転送・HTTPダウングレードは引き続き失敗にします。
+- 独自ドメインや別ホスティングへの分離が完了したら、`MONITOR_ALLOWED_REDIRECT_ORIGIN` を削除して厳格モードに戻してください。
+
 ## この確認で分からないこと
 
 - 予約の確定・変更・取消、メールの配送、管理画面のログインが実際に通ること。
