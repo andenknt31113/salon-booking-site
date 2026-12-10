@@ -89,7 +89,7 @@ jobs:
       - run: node --test test/prepare-site.mjs
       - run: node tools/prepare-site.mjs "$RUNNER_TEMP/public-site"
       - run: FINAL_RELEASE_ROOT="$RUNNER_TEMP/public-site" node --test test/final-release-static.mjs
-      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9
         with:
           path: ${{ runner.temp }}/public-site
       - if: inputs.verify_booking == true
