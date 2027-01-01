@@ -237,7 +237,7 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '22'
       - run: node --test test/verify-booking.mjs test/verify-ui.mjs test/verify-timezone.mjs test/verify-backend-workflow.mjs test/backend-hardening.mjs test/frontend-hardening.mjs test/sync-site-url.mjs test/sync-store-meta.mjs test/audit-store-config.mjs test/monitor-site.mjs test/admin-google-auth.mjs test/reservation-link.mjs test/hermetic-admin-contracts.mjs test/google-admin-fixture-contract.mjs test/admin-initial-date.mjs
